@@ -60,6 +60,17 @@ LOT_BUY = {6: 0.5, 7: 1.0, 8: 1.5}
 CAPITAL = float(os.environ.get("FORWARD2_CAPITAL", "15000000"))   # 最初の資金
 BASE = 13_000_000      # 元のルール（買い1,000万円＋空売りの保証金300万円）の規模。資金がこの何倍かで金額を変える
 CAP_PER = 3_000_000    # 1回の金額の上限
+LIQ_MAX = 0.02         # 1回の金額は、その銘柄の20日平均の売買代金の2%まで（2026-11-29・18年検証：寄りで大きく買って値を動かさないため）
+_PX: dict = {}         # run() が入れる株価（売買代金の計算用）
+
+
+def liq_cap(code: str) -> float:
+    """20日平均の売買代金 × LIQ_MAX（株価が無い時は上限なし）。ETF（1306）は対象外。"""
+    df = _PX.get(code)
+    if code == "1306" or df is None or len(df) < 20 or "Volume" not in df:
+        return float("inf")
+    tv = float((df["Close"].iloc[-20:] * df["Volume"].iloc[-20:]).mean())
+    return tv * LIQ_MAX if tv > 0 else float("inf")
 COST = 0.002           # 往復の売買コスト（値段のずれ・手数料）
 W_SHORT = [0.5, 1, 1.5, 2, 2]
 # 資金の分け方（2026-11-23 採用）：現物の3つ（75日線の買い・新高値・IPO）は1つの枠（今の資金）を共有して早い者勝ち。
@@ -576,7 +587,7 @@ def jp_bdays(start: str, end: str) -> list[str]:
 
 
 def monthend_window(today_: str) -> tuple[str, str] | None:
-    """今日以降で一番近い「月末月初」の (買う日, 売る日)。買う日＝月末の4営業日前、売る日＝翌月の3営業日目。"""
+    """明日以降に買う日が来る一番近い「月末月初」の (買う日, 売る日)。買う日＝月末の4営業日前、売る日＝翌月の3営業日目。"""
     y, m = int(today_[:4]), int(today_[5:7])
     for k in range(3):
         mm = (m - 1 + k) % 12 + 1; yy = y + (m - 1 + k) // 12
@@ -586,7 +597,7 @@ def monthend_window(today_: str) -> tuple[str, str] | None:
         if len(days) < 6 or len(nxt) < 3:
             continue
         buy, sell = days[-5], nxt[2]
-        if sell >= today_:
+        if buy > today_:   # 買う日がまだ来ていない月（買い逃した月は次の月を出す）
             return buy, sell
     return None
 
@@ -1386,7 +1397,7 @@ def my_holdings(hold: list[dict], manual: list[dict] | None = None, g: dict | No
 <p class="sub">ルール：持っている株（上の「買った」の合計）の<b>半分の金額</b>だけ、2516を<b>制度信用で新規売り（半年）</b>。株数は10株単位。週1回（月曜の朝）、目標との差が±20%を超えたら売り増し・返済買いで合わせる（±20%以内なら何もしない）。
 制度信用は6か月で期日なので、<b>期日の1か月前</b>になった分は返済買いして、同じ日に同じ数を新規売りし直す。注文は寄付か引けの指値で、量が多い時は2〜3回に分ける。2516が上がって売りが損をしていても、保険なので2516だけで損切りはしない。<br>
 <b>下げ切りの合図</b>：2516の終値が25日線より15%以上下の日。翌朝、2516の売りを<b>全部返済買い</b>し、さらに資金の20%（上限2,000万円）で<b>2516を現物で買う</b>。合図の日から20営業日目の引けで売り、いつもの半分の売りに戻す。
-18年半の検証（1,500万円・複利）：保険だけで5.13億円、下げ切りの買いも入れて5.68億円（入れないと4.95億円）。資金が少ない時の1年の含み損の最悪 −24%→−18%。</p></div>
+18年半の検証（1,500万円・税引き後の複利・1回は売買代金の2%まで）：保険だけで4.43億円、下げ切りの買いも入れて4.94億円（入れないと4.30億円）。資金が少ない時の1年の含み損の最悪 −24%→−18%。</p></div>
 <script>
 (function(){
 var D=""" + data + """;
@@ -1633,7 +1644,7 @@ th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{b
 <div class="stat"><div class="k">空売り（VIX {"—" if info.get("vix") is None else f'{info["vix"]:.1f}'}）</div><div class="v">{"休む（32以上）" if info.get("short_vix") else "通常"}</div></div>
 <div class="stat"><div class="k">2516の保険</div><div class="v">{"下げ切りの買い（" + info["g2516"].get("end", "") + "まで）" if (info.get("g2516") or {}).get("active") else "持ち株の半分を売り"}</div></div></div>
 <div class="sub" style="margin-top:6px">現物の7つは1つの枠を共有し、同じ日に枠が足りないときは窓あけ下げ→権利取り前→リバウンド→IPO→新高値→IR→75日線の買いの順。同時に持てる数は75日線の買い10・新高値12・IPO10・IR20・リバウンド10・窓あけ下げ10銘柄まで。年末の反発は別枠（1,000万円）。
-「資金」は今の資金×{LEVERAGE:g}（信用取引）。新高値 ＝ 資金の4%。IR・IPO・窓あけ下げ ＝ 資金の7%。リバウンド ＝ 資金の9%。権利取り前 ＝ 資金の20%。75日線の買いは休止中。空売り ＝ 点数で決まる金額 × 資金の規模。1回{CAP_PER / 1e4:,.0f}万円まで。株数は購入金額 ÷ 終値を100株単位で切り捨て。
+「資金」は今の資金×{LEVERAGE:g}（信用取引）。新高値 ＝ 資金の4%。IR・IPO・窓あけ下げ ＝ 資金の7%。リバウンド ＝ 資金の9%。権利取り前 ＝ 資金の20%。75日線の買いは休止中。空売り ＝ 点数で決まる金額 × 資金の規模。1回{CAP_PER / 1e4:,.0f}万円まで、かつその銘柄の20日平均の売買代金の{LIQ_MAX * 100:.0f}%まで（寄りで値を動かさないため）。株数は購入金額 ÷ 終値を100株単位で切り捨て。
 明日の始値で買う（空売りする）ので、実際の金額は少し変わります。損益は往復{COST * 100:.1f}%の費用を引いた額。</div></div>
 <div class="sub">{h.escape(data_date)} 終値時点。記録開始 {h.escape(ledger['start'])}。信用残 {h.escape(str(info.get('margin_date')))}・海外投資家の直近4週 {frgn_txt}（{h.escape(str(info.get('frgn_date')))}までの週）・信用取引の注意 {info.get('alert_n', 0)}銘柄・決算データ {h.escape(str(info.get('fins_last')))} まで。</div>
 {warn}
@@ -1711,7 +1722,7 @@ def size(cands: list[dict], rows: list[dict], eq: float, side: str) -> None:
     held = {r["code"] for r in open_}
     n = len(open_)
     for x in cands:
-        want = unit(x)
+        want = min(unit(x), liq_cap(x["code"]))
         sh = int(want // x["close"] // 100 * 100) if x.get("close") else 0
         x["shares"], x["amount"], x["cap"], x["want"] = sh, round(sh * x["close"]) if sh else 0, cap, want
         if x.get("paused"):
@@ -1766,6 +1777,9 @@ def size_long(cands: list[dict], rows: list[dict], eq: float) -> None:
         else:
             want = eq * UNIT_IPO
         want = min(want, CAP_PER)
+        lc = liq_cap(x["code"])
+        if lc < want:
+            want, x["liq_cut"] = lc, True
         sh = int(want // x["close"] // 100 * 100) if x.get("close") else 0
         x["shares"], x["amount"], x["cap"], x["want"] = sh, round(sh * x["close"]) if sh else 0, eq, want
         if x["side"] == "buy" and UNIT_BUY == 0:
@@ -1796,6 +1810,8 @@ def size_long(cands: list[dict], rows: list[dict], eq: float) -> None:
 
 
 def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
+    global _PX
+    _PX = prices
     ledger = load_ledger()
     buys, shorts, nhs, info = candidates(master, prices, ranks)
     # IPO：直近1年のIPO銘柄の株価（全市場）を取って判定
