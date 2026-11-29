@@ -150,6 +150,8 @@ def run_corp(prices: dict, cands: dict, info: dict, data_date: str, out_dir: str
                 x["slot"], x["why"] = "100株に届かない", f"1回の上限 {want / 1e4:,.0f}万円"
             elif x["code"] in held:
                 x["slot"], x["why"] = "すでに保有中", ""
+            elif x["code"] in (info.get("short_codes") or set()):
+                x["slot"], x["why"] = "見送り（個人が空売り中）", "個人の口座で空売りしている銘柄は、法人で買わない（反対向きの売買を避けるため）"
             elif side in _CAP and sum((r.get("amount") or 0) for r in open_ if r["side"] == side) + _cap_add.get(side, 0) + x["amount"] > eq * _CAP[side] * 1.0001:
                 x["slot"], x["why"] = "枠がいっぱい", f"{NAME[side]}は合計で資金の{_CAP[side] * 100:.0f}%まで（落ち込みを抑えるため）"
             elif n[side] >= MAX_N[side]:

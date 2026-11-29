@@ -1726,7 +1726,10 @@ def size(cands: list[dict], rows: list[dict], eq: float, side: str) -> None:
         sh = int(want // x["close"] // 100 * 100) if x.get("close") else 0
         x["shares"], x["amount"], x["cap"], x["want"] = sh, round(sh * x["close"]) if sh else 0, cap, want
         if x.get("paused"):
-            if x.get("vix_pause"):
+            if x.get("corp_pause"):
+                x["slot"] = "見送り（法人が保有中）"
+                x["why"] = "法人の口座で買っている銘柄は、個人で空売りしない（反対向きの売買を避けるため）"
+            elif x.get("vix_pause"):
                 x["slot"] = f"見送り（VIXが{SHORT_VIX_MAX:g}以上）"
                 x["why"] = f"米VIXが{x['vix_pause']:.1f}。{SHORT_VIX_MAX:g}以上の時は空売りを休む（18年検証）"
             else:
@@ -1960,6 +1963,16 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
     eq = equity(prev)
     buys.sort(key=lambda x: -(x.get("eg") if x.get("eg") is not None else -9))   # バックテストと同じ：同じ日は増益率の高い順
     shorts.sort(key=lambda x: (-x["score"], x["code"]))
+    # 2026-11-29：法人が持っている銘柄は個人で空売りしない（同じ人が反対向きの売買をして、仮装売買・馴合売買と見られないように）
+    try:
+        import corp_page as _cp
+        _cl = json.load(open(_cp.LEDGER, encoding="utf-8")) if os.path.exists(_cp.LEDGER) else None
+        corp_held = {r["code"] for r in _cp.evaluate_corp(_cl, allp) if r.get("status") == "保有中" or str(r.get("status", "")).startswith("明日")} if _cl else set()
+    except Exception as e:
+        print(f"  法人の保有の確認に失敗（{e}）"); corp_held = set()
+    for x in shorts:
+        if x["code"] in corp_held:
+            x.update(paused=True, corp_pause=True)
     size(shorts, prev, eq, "short")
     nhs.sort(key=lambda x: (-x["score"], -x.get("rs", 0)))               # バックテストと同じ：点数の高い順→相対的な強さ
     ipos.sort(key=lambda x: -x["score"])
@@ -1984,6 +1997,8 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
     build_page(ledger, rows, buys, shorts, info, data_date, os.path.join(out_dir, "forward2.html"), nhs, ipos, irs, rbs, krs)
     try:                                                   # 法人用のページ（IR・IPO・新高値・リバウンド・権利取り前・年末の反発）
         import corp_page
+        info["short_codes"] = {r["code"] for r in rows if r.get("side") == "short" and (r.get("status") == "保有中" or str(r.get("status", "")).startswith("明日"))} \
+            | {x["code"] for x in shorts if x.get("slot") == "枠あり"}
         corp_page.run_corp(allp, {"ir": irs, "ipo": ipos, "newhigh": nhs, "rebound": rbs, "kenri": krs, "yearend": yes}, info, data_date, out_dir)
     except Exception as e:
         print(f"  法人ページの作成に失敗（{e}）")
