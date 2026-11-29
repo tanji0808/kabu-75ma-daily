@@ -1377,7 +1377,7 @@ def my_holdings(hold: list[dict], manual: list[dict] | None = None, g: dict | No
     data = _j.dumps(items, ensure_ascii=False)
     return """<div class="card"><h2 style="margin-top:0">自分の保有</h2>
 <p class="sub">システムの「保有中」から、<b>買わなかったものは「買わなかった」</b>に切り替え、買値が違うときは直してください（このスマホのブラウザに保存されます）。
-損切り・利確は直した買値から計算します。75日線の買い（信用）と空売りは、毎日このページの判定に従ってください。</p>
+損切り・利確は直した買値から計算し、値段は呼値（10円刻みなど）に合わせ、その日の値幅に入らない利確は「今は出せない」と出します。注文は期間指定で出し、期限が切れたら出し直してください。75日線の買い（信用）と空売りは、毎日このページの判定に従ってください。</p>
 <div id="mysum" class="stats"></div><div class="tw"><table id="mytab"></table></div>
 <p class="sub" id="mynote"></p></div>
 <div class="card" id="g2516"><h2 style="margin-top:0">グロース250ETF（2516）の保険・下げ切りの買い</h2><div id="gbox"></div>
@@ -1399,6 +1399,21 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(st));localStorage.se
 function yen(v){return (v>=0?'+':'')+Math.round(v).toLocaleString('ja-JP')+'円';}
 function num(v){return Math.round(v).toLocaleString('ja-JP');}
 function addMonth(d,n){var x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+n);return x.toISOString().slice(0,10);}
+// 呼値（東証・TOPIX100以外）と値幅制限（前日終値から）
+function tick(p){var T=[[3000,1],[5000,5],[30000,10],[50000,50],[300000,100],[500000,500],[3000000,1000],[5000000,5000],[30000000,10000],[50000000,50000]];for(var i=0;i<T.length;i++){if(p<=T[i][0])return T[i][1];}return 100000;}
+function lim(p){var T=[[100,30],[200,50],[500,80],[700,100],[1000,150],[1500,300],[2000,400],[3000,500],[5000,700],[7000,1000],[10000,1500],[15000,3000],[20000,4000],[30000,5000],[50000,7000],[70000,10000],[100000,15000],[150000,30000],[200000,40000],[300000,50000],[500000,70000],[700000,100000],[1000000,150000]];for(var i=0;i<T.length;i++){if(p<T[i][0])return T[i][1];}return 300000;}
+function fl(p){var t=tick(p);return Math.floor(p/t)*t;}
+function rn(p){var t=tick(p);return Math.round(p/t)*t;}
+function orderTxt(r,px){
+  var base=rn(r.now), trig=fl(px*(1-r.stop)), rsv=fl(trig*0.99), up=base+lim(base), lo=base-lim(base);
+  var s='<b>損切り</b> '+num(trig)+'円以下になったら成行で売り';
+  var how='（松井：発注区分「逆指値」・トリガー'+num(trig)+'円以下・予約値段「成行」・執行条件なし・期間指定。期間指定は予約値段が成行だけ）';
+  if(!r.tp){return s+how+'<br>'+(r.side=='ir'?'利確なし（60営業日目の引けで売る）':'利確なし（+20%から追いかけ・保有中の表を見る）');}
+  var tp=rn(px*(1+r.tp));
+  if(tp<=up){return s+'<br><b>利確</b> '+num(tp)+'円の指値<br>（松井：発注区分「追跡指値」・指値'+num(tp)+'円・トリガー'+num(trig)+'円以下・予約値段「成行」・執行条件なし・期間指定）';}
+  var need=base; while(need+lim(need)<tp && need<tp)need+=tick(need);
+  return s+how+'<br><b>利確</b> '+num(tp)+'円は、今日の値幅（'+num(lo)+'〜'+num(up)+'円）の外なので<b>今は出せない</b>。終値が'+num(need)+'円を超えたら、逆指値を取り消して「追跡指値」（指値'+num(tp)+'円・トリガー'+num(trig)+'円以下）・予約値段「成行」）に出し直す。';
+}
 function draw(){
   var tb=document.getElementById('mytab'); var h='<tr><th>買った？</th><th>売買</th><th>銘柄</th><th>株数</th><th>買値</th><th>今</th><th>損益</th><th>損切り／利確</th><th>手じまい予定</th></tr>';
   var tot=0,pl=0,n=0,lng=0;
@@ -1406,7 +1421,7 @@ function draw(){
     var s=st[r.id]||{}; var skip=!!s.skip; var px=(s.px>0)?s.px:r.entry;
     var sign=r.side==='short'?-1:1; var p=(r.now/px-1)*sign; var v=p*px*r.shares;
     if(!skip){tot+=px*r.shares; pl+=v; n++; if(r.side!=='short')lng+=r.now*r.shares;}
-    var sl=r.side==='m75'?r.order:(r.stop?(num(px*(1-r.stop))+'円／'+(r.tp?num(px*(1+r.tp))+'円':(r.side=='ir'?'利確なし（60営業日目の引けで売る）':'利確なし（+20%から追いかけ・保有中の表を見る）'))):'ページの判定に従う');
+    var sl=r.side==='m75'?r.order:(r.stop?orderTxt(r,px):'ページの判定に従う');
     h+='<tr style="'+(skip?'opacity:.45':'')+(r.side==='m75'?';background:#fff6e5':'')+'"><td><button data-id="'+r.id+'" class="tg" style="padding:4px 8px;border-radius:6px;border:1px solid #ccc;background:'+(skip?'#fff':'#e8f0fb')+'">'+(skip?'買わなかった':'買った')+'</button></td>'
       +'<td>'+r.label+'</td><td>'+r.code+' '+r.name+'</td><td>'+r.shares.toLocaleString('ja-JP')+'株</td>'
       +'<td><input data-id="'+r.id+'" class="px" type="number" inputmode="decimal" value="'+px+'" style="width:84px"></td>'
