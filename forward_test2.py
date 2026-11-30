@@ -79,7 +79,8 @@ UNIT_TM = 0.10            # 月末月初：月末の4営業日前の引けでTOP
 UNIT_BUY, UNIT_NH, UNIT_IPO, UNIT_IR, UNIT_RB, UNIT_KR = 0.0, 0.04, 0.07, 0.07, 0.09, 0.20   # 2026-11-28：IR・IPO 7%、リバウンド 9%、75日線の買いは休止（0）
 RB_VIX, RB_VIX_MULT = 20.0, 2.0      # リバウンド：米VIXが20以上の時は1回の金額を2倍（1回の上限は同じ）（2026-11-28 採用）
 RB_MPL, RB_MPL_CAP = -10.0, 2.0      # リバウンド：市場の信用評価損益率（推定）が−10%以下の大底では、リバウンドだけ枠を2倍まで使ってよい
-LEVERAGE = float(os.environ.get("FORWARD2_LEVERAGE", "1.3"))   # 信用取引で今の資金の1.3倍まで使う（2026-11-28 採用）
+LEVERAGE = float(os.environ.get("FORWARD2_LEVERAGE", "1.3"))
+MA75_UNIT, MA75_MAX = 0.02, 10   # 2026-12-01：空いたお金の75日線（任意・優先度は一番最後）：1回 資金×1.3の2%・同時に10銘柄まで   # 信用取引で今の資金の1.3倍まで使う（2026-11-28 採用）
 MAX_N = {"buy": 10, "newhigh": 12, "ipo": 10, "ir": 20, "rebound": 10, "kenri": 1, "gapdown": 10}
 LONG_ORDER = {"gapdown": -3, "kenri": -2, "rebound": -1, "ipo": 0, "newhigh": 1, "ir": 2, "buy": 3}
 RB_TP_DEV = -0.05   # リバウンドの利確：合図の日の25日線の−5%の値段（11-27 追加、11-28 18年検証で −10%→−5%）
@@ -1017,6 +1018,40 @@ def mkt_margin_ratio() -> tuple[float | None, str | None]:
     return float(w.LongVol.iloc[-1] / w.ShrtVol.iloc[-1]), w.index[-1]
 
 
+def ma75_candidates(prices: dict, val: dict, names: dict) -> list[dict]:
+    """2026-12-01：空いたお金で回す75日線の候補（任意）。終値が75日線を下から上に抜けた銘柄のうち、
+    PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部を満たすもの（18年半の検証で「40点以上」に当たる）。"""
+    out = []
+    for code, df in prices.items():
+        if df is None or len(df) < 100 or code == "1306":
+            continue
+        c = df["Close"].astype(float)
+        v = df["Volume"].astype(float)
+        m75 = c.rolling(75).mean()
+        if not (c.iloc[-1] > m75.iloc[-1] and c.iloc[-2] <= m75.iloc[-2]):
+            continue
+        if v.iloc[-20:].mean() < 5e5 or c.iloc[-1] / c.iloc[-6] - 1 > 0.03:
+            continue
+        d = c.diff()
+        up = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]
+        dn = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]
+        rsi = 100 - 100 / (1 + up / dn) if dn > 0 else 100
+        if rsi > 60:
+            continue
+        vv = val.get(code) or {}
+        pbr, dy, pr = vv.get("pbr"), vv.get("dy"), vv.get("per_rel")
+        if not (pbr is not None and pbr < 1.07 and dy is not None and dy >= 2.3 and pr is not None and pr < 0.95):
+            continue
+        m25 = c.rolling(25).mean().iloc[-1]
+        sd = c.rolling(25).std(ddof=0).iloc[-1]
+        out.append({"code": code, "name": names.get(code, code), "close": round(float(c.iloc[-1]), 1),
+                    "m75": round(float(m75.iloc[-1]), 1), "d1": round(float(m25 - sd), 1), "rsi": round(float(rsi), 1),
+                    "pbr": round(float(pbr), 2), "dy": round(float(dy), 2), "per_rel": round(float(pr), 2),
+                    "vr": round(float(v.iloc[-1] / max(v.iloc[-21:-1].mean(), 1)), 2)})
+    out.sort(key=lambda x: -x["vr"])   # 検証と同じ：出来高の増え方が大きい順
+    return out
+
+
 def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[dict], list[dict], list[dict], dict]:
     import backtest as bt
     import short_candidates as sc
@@ -1159,6 +1194,10 @@ def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[di
                        "score": score, "lot": W_SHORT[min(score, 4)], "reasons": [n for n, ok in pts if ok], "close": round(float(c[L]), 1),
                        "lsh": None if lsh is None else round(lsh, 2), "lchg": None if lchg is None else round(lchg, 3),
                        "margin_ok": ok_margin and info["frgn_ok"], "paused": info["short_paused"]})
+    try:
+        info["ma75"] = ma75_candidates(prices, val, names)
+    except Exception as e:
+        print(f"  75日線の候補の判定に失敗（{e}）"); info["ma75"] = []
     return buys, shorts, nhs, info
 
 
@@ -1641,6 +1680,24 @@ def build_page(ledger: dict, rows: list[dict], today_buy: list, today_short: lis
         warn += (f'<p class="warn">米VIXが{info.get("vix") or 0:.1f}（{SHORT_VIX_MAX:g}以上）なので、新しい空売りは休みます（18年の検証で、VIXが高い時の空売りは負けやすかった）。'
                  '持っている空売りは、いつもどおり保有中の表の買い戻し注文に従う。</p>')
     manual_card = manual_card_html([m for m in (info.get("manual") or []) if m.get("account") != "法人"])
+    _mc = info.get("ma75") or []
+    _held75 = len([m for m in (info.get("manual") or []) if m.get("account") != "法人" and m.get("status") != "売り"])
+    if _mc:
+        _rows = "".join(
+            f'<tr><td><a href="https://finance.yahoo.co.jp/quote/{x["code"]}.T/chart" target="_blank" rel="noopener">{x["code"]} {h.escape(x["name"])}</a></td>'
+            f'<td>{x["close"]:,.1f}円</td><td>{x["m75"]:,.1f}円</td><td>{x["d1"]:,.1f}円</td><td>{x["pbr"]:.2f}倍・{x["dy"]:.2f}%・{x["per_rel"]:.2f}</td>'
+            f'<td>{(str(format(x["shares"], ",")) + "株") if x.get("shares") else "100株に届かない"}</td></tr>' for x in _mc[:15])
+        ma75_card = (f'<div class="card" style="border:2px dashed #e0a040"><h2 style="margin-top:0">空いたお金で回す75日線の候補（任意・やらなくてもOK）</h2>'
+                     f'<p class="sub">今の75日線の持ち株 {_held75}銘柄（{MA75_MAX}銘柄まで）。1回は資金×1.3の2%（約{(_mc[0].get("amt") or 0) / 1e4:,.0f}万円）。'
+                     '<b>ほかの手法の買い・リバウンド・窓あけ下げにお金を使う日は買わない</b>（優先度は一番最後）。</p>'
+                     '<div class="tw"><table><tr><th>銘柄</th><th>終値</th><th>75日線</th><th>最初のロスカット（−1σ）</th><th>PBR・配当・業種比PER</th><th>株数（目安）</th></tr>'
+                     f'{_rows}</table></div>'
+                     '<p class="sub">条件：終値が75日線を下から上に抜けた・5日で+3%以下・RSI60以下・出来高20日平均50万株以上、かつ PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部。'
+                     '買うなら明日の寄りで成行。手じまいは上の75日線の持ち株と同じ引き上げ式ロスカット（終値で判断）。'
+                     '18年半の検証：複利7.86億→8.89億、年内の含み損の最悪−32%→−25%。ただし2020〜26年は少しマイナスで、採用の基準には届いていない。<b>買ったら教えてください</b>（持ち株に入れます）。</p></div>')
+    elif True:
+        ma75_card = (f'<div class="card" style="border:2px dashed #e0a040"><h2 style="margin-top:0">空いたお金で回す75日線の候補（任意）</h2>'
+                     '<p class="sub">今日は条件に合う銘柄なし（75日線を上に抜けた＋PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満）。</p></div>')
     frgn_txt = "—" if f4 is None else (f"{f4 * 1000:+,.0f}億円（{'見送り中' if info.get('short_paused') else '空売りOK'}）")
     page = f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>今日の売買（買い＋新高値＋IPO＋空売り）</title><style>
@@ -1652,7 +1709,7 @@ th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{b
 .stats{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}}.stat{{background:#faf9f6;border:1px solid #efede7;border-radius:8px;padding:8px 10px}}
 .stat .k{{font-size:11px;color:#6b6a65}}.stat .v{{font-size:16px;font-weight:700}}a{{color:#1f4e79}}</style></head><body><main>
 <a href="./" class="sub">← スクリーナーに戻る</a>　<a href="docs.html" class="sub">📘 まとめ資料（PDF）</a>　<a href="houjin.html" class="sub">🏢 法人の売買</a>　<a href="mini.html" class="sub">🪙 ミニ株の売買</a>　<a href="auto.html" class="sub">🤖 自動売買</a>
-<h1>今日の売買（個人・信用1.3倍：新高値・IPO・IR・リバウンド・窓あけ下げ・権利取り前・月末月初・空売り・2516の保険＋別枠の年末の反発／75日線の買いは休止中）</h1>
+<h1>今日の売買（個人・信用1.3倍：新高値・IPO・IR・リバウンド・窓あけ下げ・権利取り前・月末月初・空売り・2516の保険＋別枠の年末の反発／75日線は空いたお金で任意）</h1>
 <div class="card"><div class="stats">
 <div class="stat"><div class="k">今の資金（最初 {CAPITAL / 1e4:,.0f}万円＋決済済みの損益）</div><div class="v">{info.get('equity', CAPITAL) / 1e4:,.1f}万円</div></div>
 <div class="stat"><div class="k">規模（元のルールの1,300万円に対して）</div><div class="v">{info.get('equity', CAPITAL) / BASE * 100:.0f}%</div></div>
@@ -1668,6 +1725,7 @@ th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{b
 <div class="sub">{h.escape(data_date)} 終値時点。記録開始 {h.escape(ledger['start'])}。信用残 {h.escape(str(info.get('margin_date')))}・海外投資家の直近4週 {frgn_txt}（{h.escape(str(info.get('frgn_date')))}までの週）・信用取引の注意 {info.get('alert_n', 0)}銘柄・決算データ {h.escape(str(info.get('fins_last')))} まで。</div>
 {warn}
 {manual_card}
+{ma75_card}
 <p class="sub">2516（グロース250ETF）の保険の株数と期日は、下の<a href="#g2516">「2516の保険・下げ切りの買い」</a>に毎日出ます。</p>
 <div class="card"><h2 style="margin-top:0">75日線の買い（休止中・参考に表示）（{len(today_buy)}件）</h2>{table(today_buy, today_cols)}
 <p class="sub">市場全体の信用倍率：<b>{"—" if info.get("mratio") is None else f"{info['mratio']:.2f}倍"}</b>（{h.escape(str(info.get("mratio_date") or "—"))}週）。{MKT_MRATIO_MIN}倍未満の時期は75日線の買いを見送り（75日線の買いは2026年11月28日から休止中）。</p></div>
@@ -1980,6 +2038,10 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
         print(f"  年末の反発の判定に失敗（{e}）")
     prev = evaluate(ledger, allp)
     eq = equity(prev)
+    ma_amt = eq * LEVERAGE * MA75_UNIT
+    for x in info.get("ma75") or []:
+        x["shares"] = int(ma_amt // (x["close"] * 100)) * 100
+        x["amt"] = ma_amt
     buys.sort(key=lambda x: -(x.get("eg") if x.get("eg") is not None else -9))   # バックテストと同じ：同じ日は増益率の高い順
     shorts.sort(key=lambda x: (-x["score"], x["code"]))
     # 2026-11-29：法人が持っている銘柄は個人で空売りしない（同じ人が反対向きの売買をして、仮装売買・馴合売買と見られないように）
