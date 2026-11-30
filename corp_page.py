@@ -232,6 +232,8 @@ def page(rows, todays, info, eq, data_date, start, path):
     if yw:
         sched.append(f"年末の反発：{yw[0]}の引けで買い → {yw[1]}の引けで売る（20銘柄・各資金の1%）")
     g = info.get("g2516") or {}
+    import forward_test2 as ft
+    m_card = ft.manual_card_html([m for m in (info.get("manual") or []) if m.get("account") == "法人"], "（法人）")
     used_ = sum((r.get("entry") or 0) * (r.get("shares") or 0) for r in hold)
     free_ = max(eq - used_, 0)
     gbuy = min(eq * 0.20, 20_000_000, free_)
@@ -266,6 +268,7 @@ th{{font-size:12px;color:#6b6a65;font-weight:500;white-space:nowrap}}.none{{colo
 <div class="stat"><div class="k">保有中の含み損益</div><div class="v">{yen(op_pnl)}</div></div></div>
 <p class="sub">1回の金額は、その銘柄の1日の売買代金（20日平均）の5%まで。同時に持てる数は IR20・IPO10・新高値12・リバウンド10銘柄。2008年からの18年半の検証（5,000万円・単利・税引き前）：1年平均 約1,420万円（下げ切りの2516を含む）・最大の落ち込み 約−980万円・負けた年2回（2010・2012年）。リバウンドは合計で資金の40%まで、日経平均が200日線の下でじわじわ下げている時は見送り。</p></div>
 {g_card}
+{m_card}
 {('<p class="warn"><b>今日は新高値の見直しの日の銘柄があります</b>：' + "・".join(f"{r['code']} {h.escape(str(r.get('name', '')))}" for r in review) + '（下の保有中の表の「注文・予定」のとおりに逆指値を直す）</p>') if review else ''}
 <div class="card"><h2>明日お願いする注文（{len(buy)}件）</h2>{table(buy, cols)}
 <p class="sub">「目安」は今日の終値で計算。実際は約定した値段（買値）から計算し直す。</p></div>

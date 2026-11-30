@@ -855,6 +855,40 @@ def g_buy_card(g: dict | None, eq: float, free: float, sell_txt: str, note: str 
             f'<p class="sub">グロース株が急落し切った所で反発をねらう（18年半で15回・損をしたのは2008年の1回だけ）。余っているお金で資金の20%まで買い、合図の日から20営業日目{h.escape(sell_txt)}。{h.escape(note)}</p></div>')
 
 
+def manual_card_html(items: list[dict], who: str = "") -> str:
+    """75日線トレードで（サイトの外で）買った株のカード。個人・法人のページで使う。"""
+    import html as h
+    def link(m):
+        return f'<a href="https://finance.yahoo.co.jp/quote/{m["code"]}.T/chart" target="_blank" rel="noopener">{m["code"]} {h.escape(m.get("name", ""))}</a>'
+    def yen(v):
+        return f"{v / 1e4:+,.1f}万円"
+    man_ = [dict(m, stop_txt="—" if m.get("stop") is None else f'{m["stop"]:,.0f}円') for m in items]
+    if not man_:
+        return ""
+    def badge(m):
+        k = m.get("kind", "")
+        return "現物" if "現物" in k else "信用買い・" + k.replace("信用買い", "").strip("（）")
+    def due(m):
+        return f'<div class="k">制度信用の期日 {h.escape(m["due"])}</div>' if m.get("due") else ""
+    mrows = "".join(
+        f'<div style="border:1px solid {"#e05050" if m.get("status") == "売り" else "#efd9b0"};background:{"#fde8e8" if m.get("status") == "売り" else "#fffaf0"};border-radius:8px;padding:10px 12px;margin:8px 0">'
+        f'<div style="font-size:15px;font-weight:700">{link(m)}　<span style="background:#e0a040;color:#fff;border-radius:4px;padding:1px 6px;font-size:12px">{h.escape(badge(m))}</span></div>'
+        f'<div class="stats" style="margin-top:6px">'
+        f'<div class="stat"><div class="k">株数・買値（買った日 {m["entry_date"]}）</div><div class="v">{m["shares"]:,}株・{float(m["entry"]):,.1f}円</div><div class="k">{h.escape(m.get("lots", ""))}</div></div>'
+        f'<div class="stat"><div class="k">今（{h.escape(m.get("data_date", ""))}の終値）・損益</div><div class="v">{m.get("now", 0):,.1f}円・{m.get("ret", 0):+.2f}%</div><div class="k">{yen(m.get("pnl", 0))}</div></div>'
+        f'<div class="stat" style="border-color:#e0a040"><div class="k">ロスカット（終値で判断）・{h.escape(m.get("stage", m.get("status", "")))}</div><div class="v" style="color:#b03030">{m["stop_txt"]}</div></div>'
+        f'<div class="stat"><div class="k">利益確保ライン（終値でここ以上→ロスカットをここへ）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
+        f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}（120営業日）</div>{due(m)}</div></div>'
+        f'<p style="margin:6px 0 0"><b>{"売り：" if m.get("status") == "売り" else "明日の判断："}</b>{h.escape(m.get("order", ""))}</p>'
+        + (f'<p class="sub" style="margin:4px 0 0">{h.escape(m["note"])}</p>' if m.get("note") else "") + '</div>'
+        for m in man_)
+    return (f'<div class="card" style="border:2px solid #e0a040"><h2 style="margin-top:0">75日線トレードで持っている株{who}（サイトの売買とは別・{len(man_)}銘柄）</h2>'
+            f'{mrows}'
+            '<p class="sub">75日線のルール（引き上げ式ロスカット・終値で判断）：① 最初は−1σ（毎日動く）。② 終値が「利益確保ライン」（買値＋（買値−合図の日の−1σ））以上になったら、ロスカットをそこへ上げる。'
+            '③ その後、終値が+1σより上で終わった日は、ロスカットをその日の+1σまで引き上げる（下げない）。<b>終値がロスカットを割ったら、翌朝の寄りで売り（成行）</b>。逆指値は使わない。'
+            '利確の指値はなし（ロスカットを引き上げて利益を守る）。最長120営業日。信用は制度信用の期日（6か月）より前に手じまう。<b>売ったら教えてください</b>（ここから消します）。</p></div>')
+
+
 def manual_positions(prices: dict) -> list[dict]:
     """サイトを作る前に自分で建てた信用の買い（data/manual_positions.json）を、75日線のルール（引き上げ式ロスカット）で毎日判定する。
     ① 最初は−1σ ② 終値が「買値＋幅」（幅＝買値−合図の日の−1σ）以上で、ロスカットを「買値＋幅」へ ③ その後、終値が+1σより上の日は+1σまで引き上げ。
@@ -869,6 +903,7 @@ def manual_positions(prices: dict) -> list[dict]:
     out = []
     for p in items:
         r = dict(p)
+        sw = "売り" if "現物" in p.get("kind", "") else "返済売り"
         df = prices.get(p["code"])
         if df is None or len(df) < 30 or df.index[-1] < pd.Timestamp(p["entry_date"]):
             df = yf_df(p["code"])
@@ -891,14 +926,15 @@ def manual_positions(prices: dict) -> list[dict]:
         lock = stop = None
         exit_j = None
         for j in range(e, min(len(c), e + 120)):
+            skip = bool(p.get("hold_from")) and dates[j] < p["hold_from"]   # この日より前の売りの合図は見送った（持ち続けると決めた）
             if stop is None:
-                if c[j] < d1[j]:
+                if c[j] < d1[j] and not skip:
                     exit_j, why = j, "−1σ割れ（損切り）"
                     break
                 if c[j] >= buy + width:
                     lock = stop = buy + width
             else:
-                if c[j] < stop:
+                if c[j] < stop and not skip:
                     exit_j, why = j, ("利益確保ライン割れ" if stop == lock else "+1σ引き上げライン割れ")
                     break
                 if c[j] > u1[j]:
@@ -911,16 +947,16 @@ def manual_positions(prices: dict) -> list[dict]:
                  end120=str(np.busday_offset(np.datetime64(p["entry_date"]), 119, roll="forward")))
         if exit_j is not None:
             r.update(status="売り", stage="売りの合図", stop=None,
-                     order=f"{dates[exit_j]}の終値で{why}。次の寄りで返済売り（成行）")
+                     order=f"{dates[exit_j]}の終値で{why}。次の寄りで{sw}（成行）")
         elif stop is None:
             r.update(status="保有", stage="① 損切りライン（−1σ）", stop=float(d1[L]),
-                     order=f"終値が {d1[L]:,.0f}円（−1σ・毎日動く）を割ったら翌朝の寄りで返済売り。終値が {buy + width:,.0f}円 以上になったら②へ")
+                     order=f"終値が {d1[L]:,.0f}円（−1σ・毎日動く）を割ったら翌朝の寄りで{sw}。終値が {buy + width:,.0f}円 以上になったら②へ")
         elif stop == lock:
             r.update(status="保有", stage="② 利益確保ライン", stop=float(stop),
-                     order=f"終値が {stop:,.0f}円を割ったら翌朝の寄りで返済売り。終値が+1σ（今日 {u1[L]:,.0f}円）より上なら③へ")
+                     order=f"終値が {stop:,.0f}円を割ったら翌朝の寄りで{sw}。終値が+1σ（今日 {u1[L]:,.0f}円）より上なら③へ")
         else:
             r.update(status="保有", stage="③ +1σ引き上げ", stop=float(stop),
-                     order=f"終値が {stop:,.0f}円を割ったら翌朝の寄りで返済売り。終値が+1σ（今日 {u1[L]:,.0f}円）より上ならそこまで引き上げ")
+                     order=f"終値が {stop:,.0f}円を割ったら翌朝の寄りで{sw}。終値が+1σ（今日 {u1[L]:,.0f}円）より上ならそこまで引き上げ")
         out.append(r)
     return out
 
@@ -1378,10 +1414,13 @@ def my_holdings(hold: list[dict], manual: list[dict] | None = None, g: dict | No
     for m in manual or []:
         if m.get("now") is None:
             continue
-        items.append({"id": f'manual|{m["code"]}|{m["entry_date"]}', "side": "m75", "label": "<b>信用買い</b>（75日線・制度・半年）",
+        if m.get("account") == "法人":
+            continue
+        _cash = "現物" in m.get("kind", "")
+        items.append({"id": f'manual|{m["code"]}|{m["entry_date"]}', "side": "m75", "label": "<b>現物</b>（75日線）" if _cash else "<b>信用買い</b>（75日線・制度・半年）",
                       "code": m["code"], "name": m.get("name", ""), "shares": int(m["shares"]), "entry": round(float(m["entry"]), 2),
                       "now": round(float(m["now"]), 1), "entry_date": m["entry_date"], "stop": None, "tp": None,
-                      "order": m.get("order", ""), "end": f'{m.get("end120", "")}（期日 {m.get("due", "")}）'})
+                      "order": m.get("order", ""), "end": f'{m.get("end120", "")}' + (f'（期日 {m["due"]}）' if m.get("due") else "")})
     g = g or {}
     gd = {"px": round(g.get("close") or 0, 1), "date": g.get("date", ""), "active": bool(g.get("active")), "end": g.get("end", ""),
           "sig": g.get("sig_date", ""), "buy": round(min(eq * G_RB_UNIT, G_RB_CAP))}
@@ -1601,27 +1640,7 @@ def build_page(ledger: dict, rows: list[dict], today_buy: list, today_short: lis
     if info.get("short_vix"):
         warn += (f'<p class="warn">米VIXが{info.get("vix") or 0:.1f}（{SHORT_VIX_MAX:g}以上）なので、新しい空売りは休みます（18年の検証で、VIXが高い時の空売りは負けやすかった）。'
                  '持っている空売りは、いつもどおり保有中の表の買い戻し注文に従う。</p>')
-    man_ = [dict(m, stop_txt="—" if m.get("stop") is None else f'{m["stop"]:,.0f}円') for m in (info.get("manual") or [])]
-    if man_:
-        mrows = "".join(
-            f'<div style="border:1px solid {"#e05050" if m.get("status") == "売り" else "#efd9b0"};background:{"#fde8e8" if m.get("status") == "売り" else "#fffaf0"};border-radius:8px;padding:10px 12px;margin:8px 0">'
-            f'<div style="font-size:15px;font-weight:700">{link(m)}　<span style="background:#e0a040;color:#fff;border-radius:4px;padding:1px 6px;font-size:12px">信用買い・{h.escape(m.get("kind", "").replace("信用買い", "").strip("（）"))}</span></div>'
-            f'<div class="stats" style="margin-top:6px">'
-            f'<div class="stat"><div class="k">株数・建値（建日 {m["entry_date"]}）</div><div class="v">{m["shares"]:,}株・{float(m["entry"]):,.1f}円</div><div class="k">{h.escape(m.get("lots", ""))}</div></div>'
-            f'<div class="stat"><div class="k">今（{h.escape(m.get("data_date", ""))}の終値）・損益</div><div class="v">{m.get("now", 0):,.1f}円・{m.get("ret", 0):+.2f}%</div><div class="k">{yen(m.get("pnl", 0))}</div></div>'
-            f'<div class="stat" style="border-color:#e0a040"><div class="k">ロスカット（終値で判断）・{h.escape(m.get("stage", m.get("status", "")))}</div><div class="v" style="color:#b03030">{m["stop_txt"]}</div></div>'
-            f'<div class="stat"><div class="k">利益確保ライン（終値でここ以上→ロスカットをここへ）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
-            f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}（120営業日）</div><div class="k">制度信用の期日 {h.escape(m.get("due", ""))}</div></div></div>'
-            f'<p style="margin:6px 0 0"><b>{"売り：" if m.get("status") == "売り" else "明日の判断："}</b>{h.escape(m.get("order", ""))}</p></div>'
-            for m in man_)
-        manual_card = (f'<div class="card" style="border:2px solid #e0a040"><h2 style="margin-top:0">信用で持っている株（サイトを作る前に75日線で買った分・現物ではありません）（{len(man_)}銘柄）</h2>'
-                       f'{mrows}'
-                       '<p class="sub">75日線のルール（引き上げ式ロスカット・終値で判断）：① 最初は−1σ（毎日動く）。② 終値が「利益確保ライン」（建値＋（建値−合図の日の−1σ））以上になったら、ロスカットをそこへ上げる。'
-                       '③ その後、終値が+1σより上で終わった日は、ロスカットをその日の+1σまで引き上げる（下げない）。<b>終値がロスカットを割ったら、翌朝の寄りで返済売り（成行）</b>。逆指値は使わない。'
-                       '利確の指値はなし（ロスカットを引き上げて利益を守る）。最長120営業日で、制度信用の期日（6か月）より前に手じまう。<b>返済したら教えてください</b>（ここから消します）。'
-                       '金利（買方金利）がかかるので、損益は金利の分だけ少し下がります。</p></div>')
-    else:
-        manual_card = ""
+    manual_card = manual_card_html([m for m in (info.get("manual") or []) if m.get("account") != "法人"])
     frgn_txt = "—" if f4 is None else (f"{f4 * 1000:+,.0f}億円（{'見送り中' if info.get('short_paused') else '空売りOK'}）")
     page = f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>今日の売買（買い＋新高値＋IPO＋空売り）</title><style>
