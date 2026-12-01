@@ -868,7 +868,8 @@ def manual_card_html(items: list[dict], who: str = "") -> str:
         return ""
     def badge(m):
         k = m.get("kind", "")
-        return "現物" if "現物" in k else "信用買い・" + k.replace("信用買い", "").strip("（）")
+        b = "現物" if "現物" in k else "信用買い・" + k.replace("信用買い", "").strip("（）")
+        return b + "・窓あけ下げ" if m.get("rule") == "窓あけ下げ" else b
     def due(m):
         return f'<div class="k">制度信用の期日 {h.escape(m["due"])}</div>' if m.get("due") else ""
     mrows = "".join(
@@ -878,12 +879,15 @@ def manual_card_html(items: list[dict], who: str = "") -> str:
         f'<div class="stat"><div class="k">株数・買値（買った日 {m["entry_date"]}）</div><div class="v">{m["shares"]:,}株・{float(m["entry"]):,.1f}円</div><div class="k">{h.escape(m.get("lots", ""))}</div></div>'
         f'<div class="stat"><div class="k">今（{h.escape(m.get("data_date", ""))}の終値）・損益</div><div class="v">{m.get("now", 0):,.1f}円・{m.get("ret", 0):+.2f}%</div><div class="k">{yen(m.get("pnl", 0))}</div></div>'
         f'<div class="stat" style="border-color:#e0a040"><div class="k">ロスカット（終値で判断）・{h.escape(m.get("stage", m.get("status", "")))}</div><div class="v" style="color:#b03030">{m["stop_txt"]}</div></div>'
-        f'<div class="stat"><div class="k">利益確保ライン（終値でここ以上→ロスカットをここへ）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
-        f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}（120営業日）</div>{due(m)}</div></div>'
-        f'<p style="margin:6px 0 0"><b>{"売り：" if m.get("status") == "売り" else "明日の判断："}</b>{h.escape(m.get("order", ""))}</p>'
+        + (f'<div class="stat"><div class="k">利確（+15%・指値）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
+           f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}</div></div></div>'
+           if m.get("rule") == "窓あけ下げ" else
+           f'<div class="stat"><div class="k">利益確保ライン（終値でここ以上→ロスカットをここへ）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
+           f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}（120営業日）</div>{due(m)}</div></div>')
+        + f'<p style="margin:6px 0 0"><b>{"売り：" if m.get("status") == "売り" else "明日の判断："}</b>{h.escape(m.get("order", ""))}</p>'
         + (f'<p class="sub" style="margin:4px 0 0">{h.escape(m["note"])}</p>' if m.get("note") else "") + '</div>'
         for m in man_)
-    return (f'<div class="card" style="border:2px solid #e0a040"><h2 style="margin-top:0">75日線トレードで持っている株{who}（サイトの売買とは別・{len(man_)}銘柄）</h2>'
+    return (f'<div class="card" style="border:2px solid #e0a040"><h2 style="margin-top:0">自分で買って持っている株{who}（75日線など・サイトの売買とは別・{len(man_)}銘柄）</h2>'
             f'{mrows}'
             '<p class="sub">75日線のルール（引き上げ式ロスカット・終値で判断）：① 最初は−1σ（毎日動く）。② 終値が「利益確保ライン」（買値＋（買値−合図の日の−1σ））以上になったら、ロスカットをそこへ上げる。'
             '③ その後、終値が+1σより上で終わった日は、ロスカットをその日の+1σまで引き上げる（下げない）。<b>終値がロスカットを割ったら、翌朝の寄りで売り（成行）</b>。逆指値は使わない。'
@@ -923,6 +927,27 @@ def manual_positions(prices: dict) -> list[dict]:
             out.append(r)
             continue
         buy = float(p["entry"])
+        if p.get("rule") == "窓あけ下げ":   # 2026-12-01：窓あけ下げの手動の買い。+15%で利確・−10%で損切り・どちらもなければ翌営業日の大引けで売り
+            hi_, lo_ = df["High"].to_numpy(float), df["Low"].to_numpy(float)
+            tp, sl = buy * 1.15, buy * 0.90
+            L = len(c) - 1
+            r.update(now=float(c[L]), ret=(c[L] / buy - 1) * 100, pnl=(c[L] - buy) * p["shares"], lock_px=tp, data_date=dates[L],
+                     end120=str(np.busday_offset(np.datetime64(p["entry_date"]), 1, roll="forward")) + "の大引け")
+            done = None
+            for j in range(e, min(len(c), e + 2)):
+                if lo_[j] <= sl:
+                    done = f"{dates[j]}に{sl:,.0f}円以下になったので損切り（−10%）"; break
+                if hi_[j] >= tp:
+                    done = f"{dates[j]}に{tp:,.0f}円以上になったので利確（+15%）"; break
+                if j == e + 1:
+                    done = f"{dates[j]}の大引けで売り（{c[j]:,.0f}円・{(c[j] / buy - 1) * 100:+.1f}%）"
+            if done:
+                r.update(status="売り", stage="手じまい済みのはず", stop=None, order=done + "。売ったら教えてください（ここから消します）")
+            else:
+                r.update(status="保有", stage="窓あけ下げ（損切り −10%）", stop=sl,
+                         order=f"利確 {tp:,.0f}円の指値と、損切り {sl:,.0f}円以下で成行の逆指値をOCOで。どちらにも届かなければ {r['end120']}で売り（明日の朝に引成へ出し直す）")
+            out.append(r)
+            continue
         width = buy - d1[e - 1] if d1[e - 1] < buy else buy * 0.03
         lock = stop = None
         exit_j = None
