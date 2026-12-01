@@ -1221,6 +1221,7 @@ def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[di
                        "margin_ok": ok_margin and info["frgn_ok"], "paused": info["short_paused"]})
     try:
         info["ma75"] = ma75_candidates(prices, val, names)
+        print(f"  75日線の候補（空いたお金・任意）: {len(info['ma75'])}件 " + " / ".join(f"{x['code']} {x['name']} 終値{x['close']:,.1f} −1σ{x['d1']:,.1f} PBR{x['pbr']} 配当{x['dy']}% 業種比PER{x['per_rel']}" for x in info["ma75"][:15]))
     except Exception as e:
         print(f"  75日線の候補の判定に失敗（{e}）"); info["ma75"] = []
     return buys, shorts, nhs, info
