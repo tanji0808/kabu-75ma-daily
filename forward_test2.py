@@ -1081,8 +1081,9 @@ def ma75_candidates(prices: dict, val: dict, names: dict, days: int = 6) -> list
                     "m75": round(float(m75.iloc[L]), 1), "d1": round(float(m25 - sd), 1), "rsi": round(float(rsi.iloc[t]), 1),
                     "pbr": round(float(pbr), 2), "dy": round(float(dy), 2), "per_rel": round(float(pr), 2),
                     "cross": f"{df.index[t]:%m/%d}", "age": L - t,
+                    "down": bool(t >= 140 and m75.iloc[t - 1] < m75.iloc[t - 61]),   # 抜ける前の3か月、75日線が下向きだった（単体で1回平均+0.70%、そうでないもの+0.32%）
                     "vr": round(float(v.iloc[t] / max(v.iloc[t - 20:t].mean(), 1)), 2)})
-    out.sort(key=lambda x: (x["age"], -x["vr"]))   # 抜けたのが新しい順、同じ日は出来高の増え方が大きい順
+    out.sort(key=lambda x: (not x.get("down"), x["age"], -x["vr"]))   # 3か月の下げからのものを先に、次に抜けたのが新しい順
     return out
 
 def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[dict], list[dict], list[dict], dict]:
@@ -1720,15 +1721,15 @@ def build_page(ledger: dict, rows: list[dict], today_buy: list, today_short: lis
     if _mc:
         _rows = "".join(
             f'<tr><td><a href="https://finance.yahoo.co.jp/quote/{x["code"]}.T/chart" target="_blank" rel="noopener">{x["code"]} {h.escape(x["name"])}</a></td>'
-            f'<td>{x.get("cross", "")}{"（今日）" if x.get("age") == 0 else "（" + str(x.get("age")) + "日前）"}</td><td>{x["close"]:,.1f}円</td><td>{x["m75"]:,.1f}円</td><td>{x["d1"]:,.1f}円</td><td>{x["pbr"]:.2f}倍・{x["dy"]:.2f}%・{x["per_rel"]:.2f}</td>'
+            f'<td>{"◎" if x.get("down") else "—"}</td><td>{x.get("cross", "")}{"（今日）" if x.get("age") == 0 else "（" + str(x.get("age")) + "日前）"}</td><td>{x["close"]:,.1f}円</td><td>{x["m75"]:,.1f}円</td><td>{x["d1"]:,.1f}円</td><td>{x["pbr"]:.2f}倍・{x["dy"]:.2f}%・{x["per_rel"]:.2f}</td>'
             f'<td>{(str(format(x["shares"], ",")) + "株") if x.get("shares") else "100株に届かない"}</td></tr>' for x in _mc[:15])
         ma75_card = (f'<div class="card" style="border:2px dashed #e0a040"><h2 style="margin-top:0">空いたお金で回す75日線の候補（任意・やらなくてもOK）</h2>'
                      f'<p class="sub">今の75日線の持ち株 {_held75}銘柄（{MA75_MAX}銘柄まで）。1回は資金×1.3の2%（約{(_mc[0].get("amt") or 0) / 1e4:,.0f}万円）。'
                      '<b>ほかの手法の買い・リバウンド・窓あけ下げにお金を使う日は買わない</b>（優先度は一番最後）。</p>'
-                     '<div class="tw"><table><tr><th>銘柄</th><th>抜けた日</th><th>終値</th><th>75日線</th><th>最初のロスカット（−1σ）</th><th>PBR・配当・業種比PER</th><th>株数（目安）</th></tr>'
+                     '<div class="tw"><table><tr><th>銘柄</th><th>3か月の下げから</th><th>抜けた日</th><th>終値</th><th>75日線</th><th>最初のロスカット（−1σ）</th><th>PBR・配当・業種比PER</th><th>株数（目安）</th></tr>'
                      f'{_rows}</table></div>'
                      '<p class="sub">条件：この6営業日のうちに終値が75日線を下から上に抜けて、今日もまだ75日線より上・抜けた日に5日で+3%以下・RSI60以下・出来高20日平均50万株以上、かつ PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部。'
-                     '買うなら明日の寄りで成行。手じまいは上の75日線の持ち株と同じ引き上げ式ロスカット（終値で判断）。'
+                     '<b>◎＝抜ける前の3か月、75日線が下向きだった（下げ続けた後の上抜け）</b>：18年半で1回平均+0.70%（◎でないものは+0.32%）なので、選ぶなら◎を優先。ただし◎だけに絞る条件にすると、全体の成績は下がった。買うなら明日の寄りで成行。手じまいは上の75日線の持ち株と同じ引き上げ式ロスカット（終値で判断）。'
                      '18年半の検証：複利7.86億→8.89億、年内の含み損の最悪−32%→−25%。ただし2020〜26年は少しマイナスで、採用の基準には届いていない。<b>買ったら教えてください</b>（持ち株に入れます）。</p></div>')
     elif True:
         ma75_card = (f'<div class="card" style="border:2px dashed #e0a040"><h2 style="margin-top:0">空いたお金で回す75日線の候補（任意）</h2>'
