@@ -1043,39 +1043,47 @@ def mkt_margin_ratio() -> tuple[float | None, str | None]:
     return float(w.LongVol.iloc[-1] / w.ShrtVol.iloc[-1]), w.index[-1]
 
 
-def ma75_candidates(prices: dict, val: dict, names: dict) -> list[dict]:
-    """2026-12-01：空いたお金で回す75日線の候補（任意）。終値が75日線を下から上に抜けた銘柄のうち、
-    PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部を満たすもの（18年半の検証で「40点以上」に当たる）。"""
+def ma75_candidates(prices: dict, val: dict, names: dict, days: int = 6) -> list[dict]:
+    """2026-12-01：空いたお金で回す75日線の候補（任意）。直近 days 営業日のうちに終値が75日線を下から上に抜けて、
+    今日の終値もまだ75日線より上の銘柄。抜けた日に 5日で+3%以下・RSI60以下・出来高20日平均50万株以上、かつ
+    PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部（18年半の検証で「40点以上」に当たる。抜けてから5日後に買っても成績はほぼ同じ）。"""
     out = []
     for code, df in prices.items():
         if df is None or len(df) < 100 or code == "1306":
-            continue
-        c = df["Close"].astype(float)
-        v = df["Volume"].astype(float)
-        m75 = c.rolling(75).mean()
-        if not (c.iloc[-1] > m75.iloc[-1] and c.iloc[-2] <= m75.iloc[-2]):
-            continue
-        if v.iloc[-20:].mean() < 5e5 or c.iloc[-1] / c.iloc[-6] - 1 > 0.03:
-            continue
-        d = c.diff()
-        up = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]
-        dn = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean().iloc[-1]
-        rsi = 100 - 100 / (1 + up / dn) if dn > 0 else 100
-        if rsi > 60:
             continue
         vv = val.get(code) or {}
         pbr, dy, pr = vv.get("pbr"), vv.get("dy"), vv.get("per_rel")
         if not (pbr is not None and pbr < 1.07 and dy is not None and dy >= 2.3 and pr is not None and pr < 0.95):
             continue
-        m25 = c.rolling(25).mean().iloc[-1]
-        sd = c.rolling(25).std(ddof=0).iloc[-1]
-        out.append({"code": code, "name": names.get(code, code), "close": round(float(c.iloc[-1]), 1),
-                    "m75": round(float(m75.iloc[-1]), 1), "d1": round(float(m25 - sd), 1), "rsi": round(float(rsi), 1),
+        c = df["Close"].astype(float)
+        v = df["Volume"].astype(float)
+        m75 = c.rolling(75).mean()
+        L = len(c) - 1
+        if not c.iloc[L] > m75.iloc[L]:
+            continue
+        d = c.diff()
+        up = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+        dn = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+        rsi = 100 - 100 / (1 + up / dn)
+        hit = None
+        for t in range(L, max(L - days, 80), -1):          # 一番新しい「抜けた日」
+            if c.iloc[t] > m75.iloc[t] and c.iloc[t - 1] <= m75.iloc[t - 1]:
+                hit = t
+                break
+        if hit is None:
+            continue
+        t = hit
+        if v.iloc[t - 19:t + 1].mean() < 5e5 or c.iloc[t] / c.iloc[t - 5] - 1 > 0.03 or not (rsi.iloc[t] <= 60):
+            continue
+        m25 = c.rolling(25).mean().iloc[L]
+        sd = c.rolling(25).std(ddof=0).iloc[L]
+        out.append({"code": code, "name": names.get(code, code), "close": round(float(c.iloc[L]), 1),
+                    "m75": round(float(m75.iloc[L]), 1), "d1": round(float(m25 - sd), 1), "rsi": round(float(rsi.iloc[t]), 1),
                     "pbr": round(float(pbr), 2), "dy": round(float(dy), 2), "per_rel": round(float(pr), 2),
-                    "vr": round(float(v.iloc[-1] / max(v.iloc[-21:-1].mean(), 1)), 2)})
-    out.sort(key=lambda x: -x["vr"])   # 検証と同じ：出来高の増え方が大きい順
+                    "cross": f"{df.index[t]:%m/%d}", "age": L - t,
+                    "vr": round(float(v.iloc[t] / max(v.iloc[t - 20:t].mean(), 1)), 2)})
+    out.sort(key=lambda x: (x["age"], -x["vr"]))   # 抜けたのが新しい順、同じ日は出来高の増え方が大きい順
     return out
-
 
 def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[dict], list[dict], list[dict], dict]:
     import backtest as bt
@@ -1711,19 +1719,19 @@ def build_page(ledger: dict, rows: list[dict], today_buy: list, today_short: lis
     if _mc:
         _rows = "".join(
             f'<tr><td><a href="https://finance.yahoo.co.jp/quote/{x["code"]}.T/chart" target="_blank" rel="noopener">{x["code"]} {h.escape(x["name"])}</a></td>'
-            f'<td>{x["close"]:,.1f}円</td><td>{x["m75"]:,.1f}円</td><td>{x["d1"]:,.1f}円</td><td>{x["pbr"]:.2f}倍・{x["dy"]:.2f}%・{x["per_rel"]:.2f}</td>'
+            f'<td>{x.get("cross", "")}{"（今日）" if x.get("age") == 0 else "（" + str(x.get("age")) + "日前）"}</td><td>{x["close"]:,.1f}円</td><td>{x["m75"]:,.1f}円</td><td>{x["d1"]:,.1f}円</td><td>{x["pbr"]:.2f}倍・{x["dy"]:.2f}%・{x["per_rel"]:.2f}</td>'
             f'<td>{(str(format(x["shares"], ",")) + "株") if x.get("shares") else "100株に届かない"}</td></tr>' for x in _mc[:15])
         ma75_card = (f'<div class="card" style="border:2px dashed #e0a040"><h2 style="margin-top:0">空いたお金で回す75日線の候補（任意・やらなくてもOK）</h2>'
                      f'<p class="sub">今の75日線の持ち株 {_held75}銘柄（{MA75_MAX}銘柄まで）。1回は資金×1.3の2%（約{(_mc[0].get("amt") or 0) / 1e4:,.0f}万円）。'
                      '<b>ほかの手法の買い・リバウンド・窓あけ下げにお金を使う日は買わない</b>（優先度は一番最後）。</p>'
-                     '<div class="tw"><table><tr><th>銘柄</th><th>終値</th><th>75日線</th><th>最初のロスカット（−1σ）</th><th>PBR・配当・業種比PER</th><th>株数（目安）</th></tr>'
+                     '<div class="tw"><table><tr><th>銘柄</th><th>抜けた日</th><th>終値</th><th>75日線</th><th>最初のロスカット（−1σ）</th><th>PBR・配当・業種比PER</th><th>株数（目安）</th></tr>'
                      f'{_rows}</table></div>'
-                     '<p class="sub">条件：終値が75日線を下から上に抜けた・5日で+3%以下・RSI60以下・出来高20日平均50万株以上、かつ PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部。'
+                     '<p class="sub">条件：この6営業日のうちに終値が75日線を下から上に抜けて、今日もまだ75日線より上・抜けた日に5日で+3%以下・RSI60以下・出来高20日平均50万株以上、かつ PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つ全部。'
                      '買うなら明日の寄りで成行。手じまいは上の75日線の持ち株と同じ引き上げ式ロスカット（終値で判断）。'
                      '18年半の検証：複利7.86億→8.89億、年内の含み損の最悪−32%→−25%。ただし2020〜26年は少しマイナスで、採用の基準には届いていない。<b>買ったら教えてください</b>（持ち株に入れます）。</p></div>')
     elif True:
         ma75_card = (f'<div class="card" style="border:2px dashed #e0a040"><h2 style="margin-top:0">空いたお金で回す75日線の候補（任意）</h2>'
-                     '<p class="sub">今日は条件に合う銘柄なし（75日線を上に抜けた＋PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満）。</p></div>')
+                     '<p class="sub">今日は条件に合う銘柄なし（6営業日以内に75日線を上に抜けた＋PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満）。</p></div>')
     frgn_txt = "—" if f4 is None else (f"{f4 * 1000:+,.0f}億円（{'見送り中' if info.get('short_paused') else '空売りOK'}）")
     page = f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>今日の売買（買い＋新高値＋IPO＋空売り）</title><style>
