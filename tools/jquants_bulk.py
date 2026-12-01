@@ -89,18 +89,26 @@ def main():
     made = set()
     have = {(k, m) for k, m in zip(man.key, man.modified)}
     # 1) 月ごとに「その月の全データのファイル一覧」を取る
-    st, j = api("/bulk/list", date="2010-01")
-    print("一覧のお試し（2010-01）:", st, json.dumps(j, ensure_ascii=False)[:600])
+    ONLY = [x for x in os.environ.get("JQ_ONLY", "").split(",") if x]   # 2026-12-01：例 "minute" … キーにこの文字を含むものだけ取る
+    SKIP = [x for x in os.environ.get("JQ_SKIP", "").split(",") if x]   # 例 "tick" … キーにこの文字を含むものは取らない
+    FROM_M = os.environ.get("JQ_FROM", "2006-01")
+    tm = pd.Timestamp.today().strftime("%Y-%m")
+    st, j = api("/bulk/list", date=tm)
+    print(f"一覧のお試し（{tm}）:", st, json.dumps(j, ensure_ascii=False)[:600])
     if st != 200:
         sys.exit("一括ダウンロードの一覧が取れません")
     files = {}
-    months = pd.period_range("2006-01", pd.Timestamp.today().strftime("%Y-%m"), freq="M").strftime("%Y-%m")
+    months = pd.period_range(FROM_M, pd.Timestamp.today().strftime("%Y-%m"), freq="M").strftime("%Y-%m")
     for m in months:
         st, j = api("/bulk/list", date=m)
         if st != 200:
             print("  一覧の失敗", m, st, str(j)[:120]); continue
         for it in items_of(j):
             k = field(it, "Key", "key", "FileKey")
+            if k and ONLY and not any(o in k for o in ONLY):
+                continue
+            if k and any(x in k for x in SKIP):
+                continue
             if k:
                 files[k] = it
     print("ファイルの数", len(files))

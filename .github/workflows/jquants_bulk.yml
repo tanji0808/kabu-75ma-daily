@@ -2,6 +2,16 @@ name: J-Quants 一括ダウンロード（全データ・全期間）
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "キーにこの文字を含むものだけ（例 minute）"
+        default: ""
+      skip:
+        description: "キーにこの文字を含むものは取らない（例 tick）"
+        default: ""
+      from:
+        description: "この月から（例 2024-10）"
+        default: "2006-01"
 
 permissions:
   contents: write
@@ -23,6 +33,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JQ_WAIT: "0.15"
           JQ_MAX_MINUTES: "320"
+          JQ_ONLY: ${{ github.event.inputs.only }}
+          JQ_SKIP: ${{ github.event.inputs.skip }}
+          JQ_FROM: ${{ github.event.inputs.from }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
