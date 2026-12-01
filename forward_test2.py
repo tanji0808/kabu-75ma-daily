@@ -1714,7 +1714,8 @@ def build_page(ledger: dict, rows: list[dict], today_buy: list, today_short: lis
         warn += (f'<p class="warn">米VIXが{info.get("vix") or 0:.1f}（{SHORT_VIX_MAX:g}以上）なので、新しい空売りは休みます（18年の検証で、VIXが高い時の空売りは負けやすかった）。'
                  '持っている空売りは、いつもどおり保有中の表の買い戻し注文に従う。</p>')
     manual_card = manual_card_html([m for m in (info.get("manual") or []) if m.get("account") != "法人"])
-    _mc = info.get("ma75") or []
+    _own = {m["code"] for m in (info.get("manual") or []) if m.get("status") != "売り"}
+    _mc = [x for x in (info.get("ma75") or []) if x["code"] not in _own]   # もう持っている銘柄は出さない
     _held75 = len([m for m in (info.get("manual") or []) if m.get("account") != "法人" and m.get("status") != "売り"])
     if _mc:
         _rows = "".join(
