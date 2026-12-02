@@ -42,9 +42,8 @@ MIN_VOL = 200_000
 
 
 def margin_table():
-    m = pd.read_csv("data/jq/margin_interest.csv.gz", dtype=str)
-    for c in ("ShrtVol", "LongVol"):
-        m[c] = pd.to_numeric(m[c], errors="coerce")
+    import splits
+    m = splits.read_margin()                               # 2026-12-03：分割の前の週の株数を今の単位にそろえる
     m["code"] = m["Code"].str[:4]
     m["avail"] = (pd.to_datetime(m["Date"]) + pd.Timedelta(days=5)).dt.strftime("%Y-%m-%d")
     m = m.sort_values(["code", "Date"])

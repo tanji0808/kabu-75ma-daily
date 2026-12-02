@@ -11,8 +11,9 @@ import short_backtest as sb  # noqa: E402
 
 
 def main():
-    M = pd.read_csv("data/jq/margin_interest.csv.gz", dtype={"Code": str}, usecols=["Date", "Code", "LongVol"])
-    M["code"] = M.Code.str[:4]; M["LongVol"] = pd.to_numeric(M.LongVol, errors="coerce")
+    import splits                                   # 2026-12-03：分割の前の週の買い残を今の株数の単位にそろえる（18年の検証と同じ）
+    M = splits.read_margin(usecols=["Date", "Code", "LongVol"])
+    M["code"] = M.Code.str[:4]
     M = M.groupby(["code", "Date"], as_index=False).LongVol.sum()
     codes = sorted(set(M.code))
     prices = k.download_prices(codes, period="11y")

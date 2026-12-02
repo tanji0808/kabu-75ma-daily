@@ -8,6 +8,7 @@ J-Quants API から決算の概要（/fins/summary）を開示日ごとに取得
   data/jq/fins_summary.csv.gz : 決算の概要（バックテストで使う項目だけ）
   data/jq/fins_dates.json     : 取得済みの日付と件数
   data/jq/master.csv          : 上場銘柄一覧（市場・業種・貸借区分）
+  data/jq/splits.csv.gz       : 株式分割・併合（日足の調整係数）
 """
 
 from __future__ import annotations
@@ -109,6 +110,39 @@ def fetch_margin(start: date, t0: float) -> None:
     json.dump(dict(sorted(done.items())), open(mdpath, "w"), indent=0)
 
 
+def fetch_splits(t0: float) -> None:
+    """株式分割・併合（日足の調整係数 AdjFactor が1でない日）を data/jq/splits.csv.gz にためる（2026-12-03 追加）。
+    決算の1株あたりの数字・信用残の株数を今の単位にそろえるのに使う（splits.py）。日ごとに全銘柄の日足を1回取る。"""
+    spath, sdpath = os.path.join(OUT, "splits.csv.gz"), os.path.join(OUT, "splits_dates.json")
+    old = pd.read_csv(spath, dtype=str) if os.path.exists(spath) else pd.DataFrame(columns=["Date", "Code", "AdjFactor"])
+    done = json.load(open(sdpath)) if os.path.exists(sdpath) else {}
+    d = max([date.fromisoformat(x) for x in list(done) + list(old["Date"])] or [date.today() - timedelta(days=30)])
+    d = min(d, date.today() - timedelta(days=10))       # 直近10日は毎回見直す（あとから載ることがあるので）
+    new = []
+    while d <= date.today():
+        if d.weekday() < 5 and (d.isoformat() not in done or d >= date.today() - timedelta(days=10)):
+            st, rows, msg = call("/equities/bars/daily", date=d.strftime("%Y%m%d"))
+            if st == 403:
+                print("  日足はこのプランでは取れません")
+                return
+            if st == 200:
+                for r in rows:
+                    f = r.get("AdjFactor")
+                    if f not in (None, "", 1, 1.0) and str(r.get("Code", ""))[4:] == "0":
+                        new.append({"Date": str(r["Date"])[:10], "Code": str(r["Code"])[:4], "AdjFactor": str(f)})
+                if rows:
+                    done[d.isoformat()] = len(rows)
+            if (time.time() - t0) / 60 > MAX_MIN:
+                break
+        d += timedelta(days=1)
+    df = pd.concat([old, pd.DataFrame(new, columns=["Date", "Code", "AdjFactor"])], ignore_index=True)
+    df = df.drop_duplicates(["Date", "Code"], keep="last").sort_values(["Date", "Code"])
+    df.to_csv(spath, index=False, compression="gzip")
+    json.dump(dict(sorted(done.items())), open(sdpath, "w"), indent=0)
+    rec = df[df["Date"] >= (date.today() - timedelta(days=14)).isoformat()]
+    print(f"株式分割・併合: 合計 {len(df)}件（直近2週間 " + (", ".join(f"{a} {b}×{float(c):.3g}" for a, b, c in rec.values) or "なし") + "）")
+
+
 def main() -> None:
     if not KEY:
         sys.exit("JQUANTS_API_KEY が設定されていません")
@@ -159,6 +193,10 @@ def main() -> None:
     left = sum(1 for x in days if x.isoformat() not in done and x < limit)
     with open(os.path.join(OUT, "remaining.txt"), "w") as f:
         f.write(str(left))
+    try:                                                  # 分割の表は信用残より先に（決算の調整に毎日使う）
+        fetch_splits(t0)
+    except Exception as e:  # noqa
+        print(f"  株式分割の取得に失敗（{e}）")
     if os.environ.get("JQ_MARGIN") == "1" and (time.time() - t0) / 60 < MAX_MIN:
         fetch_margin(start, t0)
     print(f"まだ取れていない日: {left}日 / かかった時間: {(time.time() - t0) / 60:.0f}分 / 更新 {datetime.now():%Y-%m-%d %H:%M}")

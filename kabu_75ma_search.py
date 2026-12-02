@@ -158,6 +158,36 @@ def delisted_prices(codes: list[str], period: str) -> dict[str, pd.DataFrame]:
     return out
 
 
+def fix_split_prices(prices: dict) -> dict:
+    """2026-12-03：yfinance が株式分割をまだ株価に反映していない銘柄を直す。分割の日（data/jq/splits.csv.gz）に
+    株価が分割の比率どおりに飛んでいたら、その前の日の株価を分割の比率で割り戻す（窓あけ下げ・損切りの誤った合図を防ぐ）。"""
+    try:
+        import splits
+        t = splits.table()
+    except Exception:  # noqa
+        return prices
+    for c, df in prices.items():
+        x = t.get(c)
+        if x is None or df is None or len(df) < 2:
+            continue
+        idx = pd.to_datetime(df.index).tz_localize(None).normalize()
+        for d, f in zip(*x):
+            if not (f < 0.8 or f > 1.25):
+                continue
+            i = int(np.searchsorted(idx, pd.Timestamp(d)))
+            if i <= 0 or i >= len(df) or idx[i] != pd.Timestamp(d):
+                continue
+            r = float(df["Open"].iloc[i]) / float(df["Close"].iloc[i - 1])
+            if abs(np.log(r / f)) < np.log(1.25):
+                df = df.copy()
+                for col in ("Open", "High", "Low", "Close"):
+                    df.iloc[:i, df.columns.get_loc(col)] = df[col].iloc[:i] * f
+                df.iloc[:i, df.columns.get_loc("Volume")] = df["Volume"].iloc[:i] / f
+                prices[c] = df
+                print(f"  {c}: {d} の株式分割（×{f:.3g}）が株価に反映されていなかったので直しました")
+    return prices
+
+
 def download_prices(codes: list[str], period: str = "1y") -> dict[str, pd.DataFrame]:
     """yfinanceで約1年分の日足を取得する。"""
     import yfinance as yf
@@ -293,6 +323,38 @@ def _fund_metrics(f: dict, close: float) -> dict:
             "fper": c / feps if pos(feps) else None, "pbr": c / bps if pos(bps) else None,
             "dy": div / c * 100 if div is not None else None, "roe": pct("roe"), "om": pct("om"),
             "rg": pct("rg"), "eg": pct("eg"), "de": f.get("de"), "eps": eps, "feps": feps}
+
+
+_FUND = None
+
+
+def load_fund() -> dict:
+    """財務データ（ランク・スクリーナー用）。2026-12-03：J-Quants の決算（株式分割を調整済み）を優先し、
+    無い項目・銘柄だけ yfinance（data/fundamentals.json）で補う。18年の検証のランクと同じ元データにそろえる
+    （yfinance には分割前の配当のまま・桁違いのBPSなどの間違いがあった）。"""
+    global _FUND
+    if _FUND is not None:
+        return _FUND
+    import json
+    fund = {}
+    fpath = os.environ.get("FUND_PATH", "data/fundamentals.json")
+    if os.path.exists(fpath):
+        with open(fpath, encoding="utf-8") as f:
+            fund = json.load(f)
+    if os.path.exists("data/jq/fins_summary.csv.gz"):
+        try:
+            import short_rel_pit as sp
+            n = 0
+            for c, recs in sp.load_fins().items():
+                f = {k_: v for k_, v in sp.pit_fund(recs).items() if v is not None}
+                if f:
+                    fund[c] = {**fund.get(c, {}), **f, "src": "jq"}
+                    n += 1
+            print(f"財務データ: J-Quants {n}銘柄（残りは yfinance）")
+        except Exception as e:  # noqa
+            print(f"財務データ: J-Quants を使えず yfinance のみ（{e}）")
+    _FUND = fund
+    return fund
 
 
 def fund_ranks(master: pd.DataFrame, prices: dict, fund: dict, close_map: dict | None = None) -> dict:
@@ -454,11 +516,7 @@ footer{{max-width:760px;margin:0 auto;padding:8px 16px 30px;font-size:11px;color
 def write_data_json(master: pd.DataFrame, prices: dict, path: str, days: int = 260) -> None:
     """全銘柄の日足を、Webのスクリーナーが読める軽いJSONにする。"""
     import json
-    fund = {}
-    fpath = os.environ.get("FUND_PATH", "data/fundamentals.json")
-    if os.path.exists(fpath):
-        with open(fpath, encoding="utf-8") as f:
-            fund = json.load(f)
+    fund = load_fund()
     dates = sorted(set().union(*[set(df.index) for df in prices.values()]))[-days:]
     idx = pd.DatetimeIndex(dates)
     stocks = []
@@ -509,6 +567,7 @@ def main() -> None:
 
     master = load_prime_list()
     prices = download_prices(master["コード"].tolist())
+    prices = fix_split_prices(prices)
     if len(prices) < len(master) * 0.5:
         sys.exit("株価を半分以上取得できませんでした。時間をおいて再実行してください。")
 
@@ -527,12 +586,7 @@ def main() -> None:
                               round(b["Open"], 1), round(b["High"], 1), round(b["Low"], 1), round(b["Close"], 1), int(b["Volume"])])
 
     data_date = max(df.index[-1] for df in prices.values()).strftime("%Y-%m-%d")
-    fund = {}
-    fpath = os.environ.get("FUND_PATH", "data/fundamentals.json")
-    if os.path.exists(fpath):
-        import json
-        with open(fpath, encoding="utf-8") as f:
-            fund = json.load(f)
+    fund = load_fund()
     ranks = fund_ranks(master, prices, fund)
     from collections import Counter
     cnt = Counter(ranks.values())

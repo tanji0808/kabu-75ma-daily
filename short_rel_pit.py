@@ -47,6 +47,8 @@ def load_fins() -> dict[str, list[dict]]:
     df = pd.read_csv("data/jq/fins_summary.csv.gz", dtype=str)
     for c in NUM:
         df[c] = pd.to_numeric(df[c], errors="coerce")
+    import splits
+    df = splits.adjust_fins(df)                     # 2026-12-03：分割の前の開示を今の株数の単位にそろえる
     df["code"] = df["Code"].str[:4]
     df = df.sort_values(["DiscDate", "DiscTime"])
     out: dict[str, list[dict]] = {}
@@ -64,17 +66,7 @@ def pit_fund(recs: list[dict]) -> dict:
     stm = [r for r in recs if "FinancialStatements" in str(r["DocType"])]
     fy = [r for r in stm if r["CurPerType"] == "FY"]
     f: dict = {}
-    # 2026-12-03：株式分割の調整。古い開示の1株あたりの数字（EPS・BPS・予想EPS・配当）を、いちばん新しい発行済株式数に合わせる
-    # （例：日本ハムの1→3分割で BPS 5,704円のまま→PBR 0.36倍と出ていた）。自社株買い程度の増減（±30%以内）は調整しない
-    sh_last = next((_v(r.get("ShOutFY")) for r in reversed(recs) if _v(r.get("ShOutFY"))), None)
-    def adj(r, v):
-        if v is None or not sh_last:
-            return v
-        sh = _v(r.get("ShOutFY"))
-        if not sh:
-            return v
-        k = sh / sh_last
-        return v * k if (k < 0.7 or k > 1.43) else v
+    adj = lambda r, v: v                             # 分割の調整は load_fins（splits.py）でやる
     if fy:
         y = fy[-1]
         f["eps"] = adj(y, _v(y["EPS"]))
@@ -93,11 +85,20 @@ def pit_fund(recs: list[dict]) -> dict:
         if fe is not None:
             f["feps"] = adj(r, fe)
             break
+    # 2026-12-03：四半期の開示で予想配当が「0」になっている例（未定の意味。カカクコム・NSユナイテッド海運など）は、
+    # 前の期に配当を出していれば予想なしとみなして、前の開示の値を使う
+    last_div = next((_v(y["DivAnn"]) for y in reversed(fy) if _v(y["DivAnn"]) is not None), None)
     for r in reversed(recs):
         is_fy = r["CurPerType"] == "FY" and "FinancialStatements" in str(r["DocType"])
         dv = _v(r["NxFDivAnn"]) if is_fy else _v(r["FDivAnn"])
         if dv is None:
             dv = _v(r["DivAnn"])
+        if dv == 0 and last_div:
+            continue
+        # 前の期の実績の2.5倍を超える予想は、特別配当（ネクソン 475円＝特別配当415円込み）か、分割の前後の単位が混ざった値
+        # （伯東：分割のあとの開示に分割前の単位の年間255円）なので使わず、前の開示の値を使う
+        if dv is not None and last_div and dv > 2.5 * last_div:
+            continue
         if dv is not None:
             f["div"] = adj(r, dv)
             break

@@ -193,9 +193,14 @@ def margin_latest() -> tuple[dict, str | None]:
             hist.setdefault(c, []).extend(zip(g["Date"], g["LongVol"]))
     latest = max((max(x[0] for x in v) for v in hist.values() if v), default=None)
     out = {}
+    import splits
     for c, v in hist.items():
         wk = {}
-        for d_, lv in sorted(set(v)):                      # 週ごと（その週の最後の日）にそろえる。バックテストと同じ週次
+        v = sorted(set(v))
+        if c in splits.table():                            # 2026-12-03：分割の前の週の株数を今の単位にそろえる
+            k = splits.mult([c] * len(v), [x[0] for x in v])
+            v = [(d_, lv / k_) for (d_, lv), k_ in zip(v, k)]
+        for d_, lv in v:                      # 週ごと（その週の最後の日）にそろえる。バックテストと同じ週次
             if lv == lv:
                 wk[date.fromisoformat(d_[:10]).isocalendar()[:2]] = (d_, lv)
         v = sorted(wk.values())
@@ -927,6 +932,16 @@ def manual_positions(prices: dict) -> list[dict]:
             out.append(r)
             continue
         buy = float(p["entry"])
+        try:                                                # 2026-12-03：買ったあとに株式分割があれば、買値・株数を今の単位に直す
+            import splits
+            k_ = float(splits.mult([p["code"]], [p["entry_date"]])[0])
+            if k_ != 1.0:
+                buy *= k_
+                r["shares"] = p["shares"] = int(round(p["shares"] / k_))
+                r["entry"] = round(buy, 2)
+                r["split_note"] = f"買ったあとの株式分割で、買値・株数を直しました（×{k_:.3g}）"
+        except Exception:  # noqa
+            pass
         if p.get("rule") == "窓あけ下げ":   # 2026-12-01：窓あけ下げの手動の買い。+15%で利確・−10%で損切り・どちらもなければ翌営業日の大引けで売り
             hi_, lo_ = df["High"].to_numpy(float), df["Low"].to_numpy(float)
             tp, sl = buy * 1.15, buy * 0.90
@@ -999,7 +1014,8 @@ def margin_pl_rate(prices: dict, entry_day: str) -> tuple[float | None, str | No
     p = "data/jq/margin_interest.csv.gz"
     if not os.path.exists(p):
         return None, None
-    M = pd.read_csv(p, dtype={"Code": str}, usecols=["Date", "Code", "LongVol"])
+    import splits
+    M = splits.read_margin(usecols=["Date", "Code", "LongVol"])     # 2026-12-03：分割の調整
     M = M[M.Date >= (pd.Timestamp(entry_day) - pd.Timedelta(days=420)).strftime("%Y-%m-%d")]
     M["code"] = M.Code.str[:4]; M["LongVol"] = pd.to_numeric(M.LongVol, errors="coerce")
     M = M.groupby(["code", "Date"], as_index=False).LongVol.sum()
@@ -1033,9 +1049,8 @@ def mkt_margin_ratio() -> tuple[float | None, str | None]:
     p = "data/jq/margin_interest.csv.gz"
     if not os.path.exists(p):
         return None, None
-    m = pd.read_csv(p, dtype=str, usecols=["Date", "LongVol", "ShrtVol"])
-    for k in ("LongVol", "ShrtVol"):
-        m[k] = pd.to_numeric(m[k], errors="coerce")
+    import splits
+    m = splits.read_margin(usecols=["Date", "Code", "LongVol", "ShrtVol"])   # 2026-12-03：分割の調整
     w = m.groupby("Date")[["LongVol", "ShrtVol"]].sum()
     w = w[[pd.Timestamp(d) + pd.Timedelta(days=5) <= pd.Timestamp(date.today()) for d in w.index]]
     if not len(w) or not w.ShrtVol.iloc[-1]:
@@ -1269,6 +1284,8 @@ def evaluate(ledger: dict, prices: dict) -> list[dict]:
         if s.get("entry_override"):                          # 実際に買った値段（手で入れたもの）：その日の始値をこの値段に置きかえて計算する
             j_ = i if s["side"] == "gapdown" else i + 1
             if j_ < len(df):
+                import splits                                # 2026-12-03：そのあとの株式分割に合わせて、手で入れた値段も今の単位に直す
+                s = dict(s, entry_override=float(s["entry_override"]) * float(splits.mult([s["code"]], [dates[j_]])[0]))
                 df.iloc[j_, df.columns.get_loc("Open")] = float(s["entry_override"])
                 df.iloc[j_, df.columns.get_loc("High")] = max(float(df["High"].iloc[j_]), float(s["entry_override"]))
                 df.iloc[j_, df.columns.get_loc("Low")] = min(float(df["Low"].iloc[j_]), float(s["entry_override"]))
