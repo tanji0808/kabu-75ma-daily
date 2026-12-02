@@ -1110,6 +1110,8 @@ def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[di
     fins = fins_recent()
     names = dict(zip(master["コード"], master["銘柄名"]))
     val = valuation(master, prices, fins)
+    import data_check
+    data_check.CTX.update(fins=fins, val=val)              # 2026-12-03：毎日のデータ点検で使う
     kind = loan_kind()
     frgn4, frgn_date = foreign_flow()
     alert = margin_alert_recent()
@@ -1780,6 +1782,7 @@ th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{b
 {warn}
 {manual_card}
 {ma75_card}
+{__import__("data_check").card(info.get("check"))}
 <p class="sub">2516（グロース250ETF）の保険の株数と期日は、下の<a href="#g2516">「2516の保険・下げ切りの買い」</a>に毎日出ます。</p>
 <div class="card"><h2 style="margin-top:0">75日線の買い（休止中・参考に表示）（{len(today_buy)}件）</h2>{table(today_buy, today_cols)}
 <p class="sub">市場全体の信用倍率：<b>{"—" if info.get("mratio") is None else f"{info['mratio']:.2f}倍"}</b>（{h.escape(str(info.get("mratio_date") or "—"))}週）。{MKT_MRATIO_MIN}倍未満の時期は75日線の買いを見送り（75日線の買いは2026年11月28日から休止中）。</p></div>
@@ -2129,6 +2132,11 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
     rows = evaluate(ledger, allp)
     data_date = max(df.index[-1] for df in prices.values()).strftime("%Y-%m-%d")
     info["ye_plan"] = ye_plan
+    try:                                                   # 2026-12-03：毎日のデータ点検（結果はページの下の方に出す）
+        import data_check
+        info["check"] = data_check.run(prices, master, buys + shorts + nhs + ipos + irs + rbs + krs + gds + list(info.get("ma75") or []))
+    except Exception as e:  # noqa
+        print(f"  データ点検に失敗（{e}）"); info["check"] = {"ng": [f"点検の処理が失敗（{e}）"], "warn": [], "ok": [], "flag": {}}
     build_page(ledger, rows, buys, shorts, info, data_date, os.path.join(out_dir, "forward2.html"), nhs, ipos, irs, rbs, krs)
     try:                                                   # 法人用のページ（IR・IPO・新高値・リバウンド・権利取り前・年末の反発）
         import corp_page
