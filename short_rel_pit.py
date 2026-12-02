@@ -64,23 +64,34 @@ def pit_fund(recs: list[dict]) -> dict:
     stm = [r for r in recs if "FinancialStatements" in str(r["DocType"])]
     fy = [r for r in stm if r["CurPerType"] == "FY"]
     f: dict = {}
+    # 2026-12-03：株式分割の調整。古い開示の1株あたりの数字（EPS・BPS・予想EPS・配当）を、いちばん新しい発行済株式数に合わせる
+    # （例：日本ハムの1→3分割で BPS 5,704円のまま→PBR 0.36倍と出ていた）。自社株買い程度の増減（±30%以内）は調整しない
+    sh_last = next((_v(r.get("ShOutFY")) for r in reversed(recs) if _v(r.get("ShOutFY"))), None)
+    def adj(r, v):
+        if v is None or not sh_last:
+            return v
+        sh = _v(r.get("ShOutFY"))
+        if not sh:
+            return v
+        k = sh / sh_last
+        return v * k if (k < 0.7 or k > 1.43) else v
     if fy:
         y = fy[-1]
-        f["eps"] = _v(y["EPS"])
+        f["eps"] = adj(y, _v(y["EPS"]))
         if _v(y["NP"]) is not None and _v(y["Eq"]):
             f["roe"] = y["NP"] / y["Eq"]
         if _v(y["OP"]) is not None and _v(y["Sales"]):
             f["om"] = y["OP"] / y["Sales"]
     for r in reversed(stm):
         if _v(r["BPS"]):
-            f["bps"] = r["BPS"]
+            f["bps"] = adj(r, r["BPS"])
             break
     # 予想EPS・予想配当：いちばん新しい開示（予想の修正も含む）。通期決算の開示では「来期の予想」
     for r in reversed(recs):
         is_fy = r["CurPerType"] == "FY" and "FinancialStatements" in str(r["DocType"])
         fe = _v(r["NxFEPS"]) if is_fy else _v(r["FEPS"])
         if fe is not None:
-            f["feps"] = fe
+            f["feps"] = adj(r, fe)
             break
     for r in reversed(recs):
         is_fy = r["CurPerType"] == "FY" and "FinancialStatements" in str(r["DocType"])
@@ -88,7 +99,7 @@ def pit_fund(recs: list[dict]) -> dict:
         if dv is None:
             dv = _v(r["DivAnn"])
         if dv is not None:
-            f["div"] = dv
+            f["div"] = adj(r, dv)
             break
     # 増収率・増益率：最新の決算と、1年前の同じ期間（四半期累計）を比べる
     if stm:
