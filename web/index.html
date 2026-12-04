@@ -235,8 +235,11 @@ footer{max-width:1500px;margin:0 auto;padding:0 22px 24px;font-size:11.5px;color
       <div id="sug"></div>
     </section>
     <section class="card">
+      <div style="background:#fff4e5;border:1px solid #f0c27b;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px;line-height:1.5">
+        🔍 ここは<b>自分で銘柄を探すための道具</b>です。下の一覧は、自分で選んだ条件に当てはまった銘柄で、<b>システムの売買の候補ではありません</b>。
+        システムが買う・売る銘柄は <a href="forward2.html"><b>今日の売買（個人）</b></a> のページで見てください。</div>
       <div class="result-head">
-        <div class="count" id="count">0<small>銘柄が該当</small></div>
+        <div class="count" id="count">0<small>銘柄が該当（自分で選んだ条件）</small></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:12px;color:var(--sub)" id="asof"></span><button class="btn to-cond" id="btnToCond">条件を変える ↓</button></div>
       </div>
       <div class="active-conds" id="activeConds"></div>
@@ -727,7 +730,7 @@ function update(){
   const rows=filtered();
   const col=COLS.find(c=>c.k===sortKey);
   rows.sort((a,b)=>{const x=col.v(a),y=col.v(b);if(x==null)return 1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y,'ja'):x-y)*sortDir;});
-  $('count').innerHTML=`${rows.length}<small>/ ${DATA.length} 銘柄が該当</small>`;
+  $('count').innerHTML=`${rows.length}<small>/ ${DATA.length} 銘柄が該当（自分で選んだ条件・システムの候補ではない）</small>`;
   const act=CONDS.filter(c=>state[c.id].on);
   $('activeConds').innerHTML=act.length?act.map(c=>`<span class="tag">${esc(c.tag(state[c.id].p))}</span>`).join(''):'<span class="none">テクニカル条件は未設定です（全銘柄を表示中）。左の条件にチェックを入れて絞り込みます。</span>';
   const last=DATA.reduce((m,s)=>{const d=s.bars[s.bars.length-1]?.d;return d>m?d:m;},'');
