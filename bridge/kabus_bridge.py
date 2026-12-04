@@ -42,6 +42,9 @@ import urllib.request
 
 ORDERS_URL = os.environ.get("KABUS_ORDERS_URL", "https://raw.githubusercontent.com/tanji0808/kabu-75ma-daily/main/data/auto_orders.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 2026-12-04：スマホからの緊急停止。GitHub の data/auto_halt.txt の1行目が「stop」なら、新しい注文を出さない
+# （損切りの逆指値など、すでに出ている注文は消さない＝守りの注文は残す）。GitHubのアプリ・サイトから書き換えるか、Claudeに頼む
+HALT_URL = os.environ.get("KABUS_HALT_URL", "https://api.github.com/repos/tanji0808/kabu-75ma-daily/contents/data/auto_halt.txt")
 LOG = os.path.join(HERE, "bridge_log.txt")
 STATE = os.path.join(HERE, "bridge_state.json")   # 今日出した注文の控え（同じ注文を二重に出さないため）
 
@@ -110,6 +113,23 @@ class Kabus:
         r = self._req("POST", "/sendorder", body)
         log(f"  [{self.mode}] {what} → {r}  {note}")
         return r
+
+
+def halted() -> str | None:
+    """緊急停止の確認。止まっているなら理由を返す。GitHubに届かないときは止めない（ログに書く）。"""
+    if os.environ.get("KABUS_STOP") == "1" or os.path.exists(os.path.join(HERE, "STOP")):
+        return "このパソコンの STOP ファイル（または KABUS_STOP）"
+    try:
+        import base64
+        req = urllib.request.Request(HALT_URL, headers={"Accept": "application/vnd.github+json", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            txt = base64.b64decode(json.loads(r.read().decode())["content"]).decode("utf-8", "ignore")
+        first = (txt.strip().splitlines() or [""])[0].strip().lower()
+        if first.startswith("stop"):
+            return "GitHub の data/auto_halt.txt が stop（スマホからの緊急停止）"
+    except Exception as e:  # noqa
+        log(f"  （緊急停止の確認ができなかった：{e}）")
+    return None
 
 
 def load_orders():
@@ -312,8 +332,9 @@ def main():
     ap.add_argument("--job", required=True, choices=["morning", "gapdown", "after", "watch", "close"])
     ap.add_argument("--mode", default="dry", choices=["dry", "verify", "live"])
     a = ap.parse_args()
-    if os.environ.get("KABUS_STOP") == "1" or os.path.exists(os.path.join(HERE, "STOP")):
-        log("停止中（KABUS_STOP または STOP ファイル）"); return
+    why = halted()
+    if why:
+        log(f"停止中：{why}。新しい注文は出さない（出ている損切りの逆指値はそのまま）"); return
     od = load_orders()
     today = dt.date.today().isoformat()
     if od.get("for_date") != today:
