@@ -589,6 +589,7 @@ const CONDS=[
 ];
 
 const PRESETS=[
+  {name:'条件なし（全銘柄）',on:{}},
   {name:'★ 75日線ブレイク（本の手法＋絞り込み）',market:'プライム',on:{ma75:{dd:60,ap:5,cw:5,dr:15},bfilt:{rd:5,x:1.5,cw:5},vmin:{x:500000}}},
   {name:'75日線ブレイク（絞り込みなし）',market:'プライム',on:{ma75:{dd:60,ap:5,cw:5,dr:15},vmin:{x:500000}}},
   {name:'トレンド転換の初動',on:{gc:{s:5,l:25,w:10},macd:{w:10,zero:'問わない'}}},
@@ -599,6 +600,7 @@ const PRESETS=[
   {name:'過熱感あり',on:{rsi:{mn:70,mx:100},dev:{n:25,mn:8,mx:100}}},
 ];
 const SHORT_PRESETS=[
+  {name:'条件なし（全銘柄）',on:{}},
   {name:'★ バンドウォーク崩れ×TOPIXより弱い（検証で最良）',market:'プライム',on:{bwb:{w:1},relw:{n:10,g:5,mk:'問わない'},frankmx:{mx:4},vmin:{x:500000}}},
   {name:'75日線割れ（本の手法の逆・検証では赤字）',market:'プライム',on:{ma75d:{du:60,ap:5,cw:5,ur:15},vmin:{x:500000}}},
   {name:'下降トレンド継続',on:{pod:{},above:{n:200,dir:'下'},vmin:{x:500000}}},
