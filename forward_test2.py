@@ -887,8 +887,10 @@ def manual_card_html(items: list[dict], who: str = "") -> str:
         + (f'<div class="stat"><div class="k">利確（+15%・指値）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
            f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}</div></div></div>'
            if m.get("rule") == "窓あけ下げ" else
-           f'<div class="stat"><div class="k">利益確保ライン（終値でここ以上→ロスカットをここへ）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
-           f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}（120営業日）</div>{due(m)}</div></div>')
+           (f'<div class="stat"><div class="k">利益確保ライン（通過済み：今は上のロスカットの方が高いので、そちらで判断）</div><div class="v" style="color:#999">{m.get("lock_px", 0):,.0f}円</div></div>'
+            if str(m.get("stage", "")).startswith("③") else
+            f'<div class="stat"><div class="k">利益確保ライン（終値でここ以上→ロスカットをここへ）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>')
+           + f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}（120営業日）</div>{due(m)}</div></div>')
         + f'<p style="margin:6px 0 0"><b>{"売り：" if m.get("status") == "売り" else "明日の判断："}</b>{h.escape(m.get("order", ""))}</p>'
         + (f'<p class="sub" style="margin:4px 0 0">{h.escape(m["note"])}</p>' if m.get("note") else "") + '</div>'
         for m in man_)
