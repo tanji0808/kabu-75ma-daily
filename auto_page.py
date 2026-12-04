@@ -189,6 +189,26 @@ def page(rows, todays, out, eq, data_date, start, path, info=None):
     ccols = [("手法", lambda x: NAME.get(x["side"], x["side"])), ("銘柄", link), ("買った日", lambda x: x.get("entry_date", "")), ("売った日", lambda x: x.get("exit_date", "")),
              ("損益", lambda x: f'{x.get("ret", 0):+.1f}%（{yen(x.get("pnl", 0))}）'), ("理由", lambda x: h.escape(x.get("why", "")))]
     scols = [("手法", lambda x: NAME[x["side"]]), ("銘柄", link), ("理由", lambda x: h.escape(x["slot"] + ("：" + x["why"] if x.get("why") else "")))]
+    # ---- 成績表（2026-12-04 追加：12/7（月）の取引から）
+    stt = [(NAME.get(k, k), ft.stats(rows, k)) for k in SIDES if any(r["side"] == k for r in rows)]
+    alln = sum(v["n"] for _, v in stt); allc = sum(v["closed"] for _, v in stt)
+    wins = sum(1 for r in closed if r.get("pnl", 0) > 0)
+    mon = {}
+    for r in closed:
+        mon[str(r.get("exit_date", ""))[:7]] = mon.get(str(r.get("exit_date", ""))[:7], 0) + r.get("pnl", 0)
+    days = max(int(np.busday_count(np.datetime64("2026-12-07"), np.datetime64(data_date))) + 1, 0)
+    exp = 1_000_000 / 245 * days                        # 18年の検証の1年平均 約100万円 を営業日で割った目安
+    srow = "".join(f"<tr><td>{h.escape(nm)}</td><td>{v['n']}</td><td>{v['closed']}</td><td>{'—' if v['win'] is None else str(v['win']) + '%'}</td>"
+                   f"<td>{yen(v['pnl_closed'])}</td><td>{yen(v['pnl_open'])}</td></tr>" for nm, v in stt)
+    mrow = "".join(f"<tr><td>{k}</td><td>{yen(v)}</td></tr>" for k, v in sorted(mon.items()))
+    perf = (f'<div class="card" style="border:2px solid #1f4e79"><h2>成績表（12/7（月）の取引から・{days}営業日）</h2><div class="stats">'
+            f'<div class="stat"><div class="k">合計の損益（決済済み＋含み）</div><div class="v">{yen(cl + op)}</div><div class="k">最初の資金の {(cl + op) / AUTO_CAPITAL * 100:+.1f}%</div></div>'
+            f'<div class="stat"><div class="k">取引の数（うち決済済み）</div><div class="v">{alln}件（{allc}件）</div></div>'
+            f'<div class="stat"><div class="k">勝率（決済済み）</div><div class="v">{"—" if not allc else f"{wins / allc * 100:.0f}%"}</div></div>'
+            f'<div class="stat"><div class="k">18年の検証の目安（同じ日数）</div><div class="v">{yen(exp)}</div><div class="k">1年平均 約100万円から。数か月は上下するのが普通</div></div></div>'
+            + (f'<div class="tw" style="margin-top:8px"><table><tr><th>手法</th><th>件数</th><th>決済済み</th><th>勝率</th><th>決済済みの損益</th><th>含み損益</th></tr>{srow}</table></div>' if stt else '<p class="none">まだ取引はありません（候補が出て、枠があれば記録されます）。</p>')
+            + (f'<div class="tw" style="margin-top:8px"><table><tr><th>月</th><th>決済済みの損益</th></tr>{mrow}</table></div>' if mrow else "")
+            + '<p class="sub">ルールどおりに売買した場合の記録（台帳）です。今は検証用環境なので実際のお金は動いていません。本番を始めたら、実際の約定との差もここに出します。</p></div>')
     gd = out.get("gapdown")
     gd_txt = (f"<p class='warn'>窓あけ下げの対象期間：明日8:50〜8:58に、プログラムが下の監視リスト{len(gd['watch'])}銘柄の気配を見て、"
               f"−5%以下の銘柄を下げの大きい順に{gd['max_n']}銘柄まで寄指で注文します。</p>") if gd else ""
@@ -204,13 +224,14 @@ th{{font-size:12px;color:#6b6a65;font-weight:500;white-space:nowrap}}.none{{colo
 </style></head><body><main>
 <a href="forward2.html" class="sub">← 個人の今日の売買</a>　<a href="mini.html" class="sub">🪙 ミニ株</a>　<a href="houjin.html" class="sub">🏢 法人</a>
 <h1>自動売買（三菱UFJ eスマート証券・kabuステーションAPI）</h1>
-<div class="sub">{h.escape(data_date)} 終値時点・{h.escape(out['made'])} 作成。{h.escape(out['for_date'])} の注文。記録開始 {h.escape(start)}。パソコン側のプログラムは data/auto_orders.json を読んで注文します（今は練習モード）。</div>
+<div class="sub">{h.escape(data_date)} 終値時点・{h.escape(out['made'])} 作成。{h.escape(out['for_date'])} の注文。記録開始 {h.escape(start)}。パソコン側のプログラムは data/auto_orders.json を読んで注文します（今は検証用環境：本物の注文は出ない）。</div>
 <div class="card"><div class="stats">
 <div class="stat"><div class="k">資金（最初 {AUTO_CAPITAL / 1e4:,.0f}万円＋決済済みの損益）</div><div class="v">{eq / 1e4:,.1f}万円</div></div>
 <div class="stat"><div class="k">1回の注文の上限（安全装置）</div><div class="v">{man(out['limits']['max_order_yen'])}</div></div>
 <div class="stat"><div class="k">決済済みの損益</div><div class="v">{yen(cl)}</div></div>
 <div class="stat"><div class="k">保有中の含み損益</div><div class="v">{yen(op)}</div></div></div>
 <p class="sub">100株単位（100株に届かなくても1回の金額の1.5倍までなら100株）。手法は新高値・IR・IPO・リバウンド・窓あけ下げ・権利取り前。1回の金額は個人と同じ割合（新高値4%・IR／IPO／窓あけ下げ7%・リバウンド9%、信用は使わない）。空売りは慣れたら足す（75日線の買いは休止中）。<br>2008年からの18年半の検証（300万円・単利・目安）：+1,875万円（1年平均 約100万円・下げ切りの2516を含む）・最大の落ち込み −68万円・負けた年2回（2010・2012年）。税引き後の複利なら約1.6億円。100株単位の端数は入れていないので、実際は少し変わります。</p></div>
+{perf}
 {g_card}
 {gd_txt}
 <div class="card"><h2>明日出す買い注文（{len(buy)}件）</h2>{table(buy, bcols)}</div>
