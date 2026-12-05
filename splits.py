@@ -134,12 +134,18 @@ def fix_prices(prices: dict) -> list:
         for d, f in zip(*t[c]):
             if 0.8 <= f <= 1.25:
                 continue
-            i = int(np.searchsorted(idx, pd.Timestamp(d)))
-            if not (0 < i < len(df)) or idx[i] != pd.Timestamp(d):
+            # yfinance では飛びが分割の日の前の営業日に入っていることがある（しまむら：分割 2/19・株価の飛び 2/18）ので、前後2営業日まで見る
+            i0 = int(np.searchsorted(idx, pd.Timestamp(d)))
+            best = None
+            for i in range(max(1, i0 - 2), min(len(df), i0 + 3)):
+                pc, op = float(df["Close"].iloc[i - 1]), float(df["Open"].iloc[i])
+                if pc > 0 and op > 0:
+                    e = abs(np.log(op / pc / f))
+                    if e < np.log(1.25) and (best is None or e < best[0]):
+                        best = (e, i)
+            if best is None:
                 continue
-            pc, op = float(df["Close"].iloc[i - 1]), float(df["Open"].iloc[i])
-            if not (pc > 0 and op > 0) or abs(np.log(op / pc / f)) >= np.log(1.25):
-                continue
+            i = best[1]
             df = df.copy()
             for col in ("Open", "High", "Low", "Close", "Adj Close"):
                 if col in df:

@@ -119,7 +119,9 @@ def run(prices: dict, master: pd.DataFrame, cands: list[dict]) -> dict:
             continue
         cl, o = df["Close"].to_numpy(float), df["Open"].to_numpy(float)
         idx = pd.to_datetime(df.index).tz_localize(None).normalize()
-        sd = set(t[c][0]) if c in t else set()
+        sd = set()
+        for x in (t[c][0] if c in t else []):          # 分割の日の前後2営業日（yfinance の日付のずれ）は除く
+            sd |= {str(np.busday_offset(np.datetime64(x[:10]), k, roll="forward")) for k in range(-2, 3)}
         for i in range(1, len(df) - 5):
             r = o[i] / cl[i - 1] if cl[i - 1] > 0 else 1
             d = idx[i].strftime("%Y-%m-%d")
