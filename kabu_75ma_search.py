@@ -217,6 +217,13 @@ def download_prices(codes: list[str], period: str = "1y") -> dict[str, pd.DataFr
             except KeyError:
                 pass
         time.sleep(1)
+    try:                                    # 2026-12-05：yfinance が株式分割を反映していない株価を直す（しまむら）
+        import splits
+        fx = splits.fix_prices(result)
+        if fx:
+            print(f"  株式分割が株価に反映されていなかった {len(fx)}件を直しました: " + ", ".join(f"{c} {d} ×{f:.3g}" for c, d, f in fx[:10]))
+    except Exception as e:  # noqa
+        print(f"  株式分割の株価の点検に失敗（{e}）")
     if os.environ.get("K_DELISTED") == "1":
         miss = [c for c in codes if c not in result]
         add = delisted_prices(miss, period)

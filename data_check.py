@@ -73,6 +73,11 @@ def run(prices: dict, master: pd.DataFrame, cands: list[dict]) -> dict:
         out["warn"].append(f"信用残の重複の点検に失敗（{e}）")
 
     # ② 株式分割
+    # 2026-12-05：yfinance の株価が分割を反映していなかった銘柄（取得のときに直した分。直す前の株価だと年初来・75日線などが狂う）
+    fx = [x for x in splits.FIXED_PRICES if x[0] in prime]
+    if fx:
+        out["warn"].append(f"yfinance の株価に株式分割が反映されていなかった {len(fx)}件（分割の表で直して使っています）：" +
+                           "、".join(f"{c} {names.get(c, '')} {d} ×{f:.3g}" for c, d, f in fx[:8]))
     t = splits.table()
     since = (date.today() - timedelta(days=14)).isoformat()
     for c, (ds, fs) in t.items():
@@ -105,6 +110,24 @@ def run(prices: dict, master: pd.DataFrame, cands: list[dict]) -> dict:
                 out["warn"].append(f"{c} {names.get(c, '')}：{d}に株価が{(r - 1) * 100:+.0f}%飛んだ（分割の記録なし。分割・データの誤りかも）")
                 flag(c, "株価の急な飛び")
                 break
+    # 2026-12-05：1年分さかのぼって、分割の記録がないのに株価が半分以下・2倍以上に飛んだ日（分割の反映もれ・データの誤り）。
+    # 年初来の下落（年末の反発）や75日線・新高値の計算が狂うので知らせる（直近5日は上で候補にも印を付ける）
+    old = []
+    for c in prime:
+        df = prices.get(c)
+        if df is None or len(df) < 7:
+            continue
+        cl, o = df["Close"].to_numpy(float), df["Open"].to_numpy(float)
+        idx = pd.to_datetime(df.index).tz_localize(None).normalize()
+        sd = set(t[c][0]) if c in t else set()
+        for i in range(1, len(df) - 5):
+            r = o[i] / cl[i - 1] if cl[i - 1] > 0 else 1
+            d = idx[i].strftime("%Y-%m-%d")
+            if (r < 0.5 or r > 2.0) and d not in sd:
+                old.append(f"{c} {names.get(c, '')} {d} {(r - 1) * 100:+.0f}%")
+                break
+    if old:
+        out["warn"].append(f"この1年に分割の記録なしで株価が半分以下・2倍以上に飛んだ日がある {len(old)}件（分割・データの誤りかも）：" + "、".join(old[:8]))
 
     # ③ 決算の株数の急な変化（分割の記録がないもの）
     lim = (date.today() - timedelta(days=45)).isoformat()

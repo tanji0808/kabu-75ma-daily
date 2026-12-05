@@ -135,7 +135,15 @@ def yf_df(code: str) -> pd.DataFrame | None:
         if isinstance(d.columns, pd.MultiIndex):
             d.columns = d.columns.get_level_values(0)
         d.index = pd.to_datetime(d.index).tz_localize(None).normalize()
-        return d.dropna()
+        d = d.dropna()
+        try:                                              # 2026-12-05：株式分割が株価に反映されていなければ直す
+            import splits
+            box = {code: d}
+            splits.fix_prices(box)
+            d = box[code]
+        except Exception:  # noqa
+            pass
+        return d
     except Exception as e:
         print(f"  {code} の株価を取得できませんでした（{e}）")
         return None

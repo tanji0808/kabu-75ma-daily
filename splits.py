@@ -114,3 +114,39 @@ def read_margin(**kw) -> pd.DataFrame:
         if c in m:
             m[c] = pd.to_numeric(m[c], errors="coerce")
     return adjust_margin(m)
+
+
+FIXED_PRICES: list = []      # fix_prices で直した (コード, 日付, 係数)。data_check が表示する
+
+
+def fix_prices(prices: dict) -> list:
+    """2026-12-05：yfinance の株価が株式分割を反映していない例があった（しまむら 2026-02-19 の1→3分割：
+    分割前の株価が約1万円のままで「今年−66%」と出て、年末の反発の候補の1位になっていた）。
+    分割の日の始値÷前の日の終値が分割の係数に近い（＝株価が分割の分だけ飛んでいる）ときは、
+    その日より前の株価に係数を掛け、出来高を係数で割って、今の株数の単位にそろえる。"""
+    t = table()
+    out = []
+    for c, df in list(prices.items()):
+        if c not in t or df is None or len(df) < 2:
+            continue
+        idx = pd.to_datetime(df.index)
+        idx = (idx.tz_localize(None) if idx.tz is not None else idx).normalize()
+        for d, f in zip(*t[c]):
+            if 0.8 <= f <= 1.25:
+                continue
+            i = int(np.searchsorted(idx, pd.Timestamp(d)))
+            if not (0 < i < len(df)) or idx[i] != pd.Timestamp(d):
+                continue
+            pc, op = float(df["Close"].iloc[i - 1]), float(df["Open"].iloc[i])
+            if not (pc > 0 and op > 0) or abs(np.log(op / pc / f)) >= np.log(1.25):
+                continue
+            df = df.copy()
+            for col in ("Open", "High", "Low", "Close", "Adj Close"):
+                if col in df:
+                    df.iloc[:i, df.columns.get_loc(col)] = df[col].iloc[:i].astype(float) * f
+            if "Volume" in df:
+                df.iloc[:i, df.columns.get_loc("Volume")] = df["Volume"].iloc[:i].astype(float) / f
+            prices[c] = df
+            out.append((c, str(d)[:10], float(f)))
+    FIXED_PRICES.extend(out)
+    return out
