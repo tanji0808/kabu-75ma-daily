@@ -1,5 +1,25 @@
 {
  "start": "2026-12-04",
  "capital": 3000000,
- "signals": []
+ "signals": [
+  {
+   "date": "2026-12-04",
+   "side": "ipo",
+   "code": "446A",
+   "name": "ノースサンド",
+   "rank": null,
+   "score": 2,
+   "lot": 1.0,
+   "reasons": [
+    "上場来高値から21営業日以上",
+    "TOPIXが高値圏でない"
+   ],
+   "close": 3035.0,
+   "list_date": "2025-11-21",
+   "days": 250,
+   "want": 210000.00000000003,
+   "shares": 100,
+   "amount": 303500
+  }
+ ]
 }

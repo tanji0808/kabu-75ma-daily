@@ -25,6 +25,27 @@
    "eg": null,
    "entry_override": 7020.0,
    "note": "実際の買値 7,020円×100株（2026-11-27 寄り）"
+  },
+  {
+   "date": "2026-12-04",
+   "side": "ipo",
+   "code": "446A",
+   "name": "ノースサンド",
+   "rank": null,
+   "score": 2,
+   "lot": 1.0,
+   "reasons": [
+    "上場来高値から21営業日以上",
+    "TOPIXが高値圏でない"
+   ],
+   "close": 3035.0,
+   "list_date": "2025-11-21",
+   "days": 250,
+   "shares": 200,
+   "amount": 607000,
+   "cap": 12906914.8,
+   "want": 903484.0360000001,
+   "eg": null
   }
  ],
  "rule_history": [

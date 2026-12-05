@@ -1,10 +1,21 @@
 {
- "made": "2026-12-04 18:36",
+ "made": "2026-12-05 10:31",
  "data_date": "2026-12-04",
  "for_date": "2026-12-07",
  "rule_id": "combo_v20",
  "capital": 3000000,
- "orders": [],
+ "orders": [
+  {
+   "action": "buy",
+   "kind": "寄成",
+   "code": "446A",
+   "qty": 100,
+   "est": 3035.0,
+   "tv20": 5897498990.0,
+   "side": "ipo",
+   "note": "寄りで成行。約定したら損切りの逆指値を入れる"
+  }
+ ],
  "gapdown": null,
  "limits": {
   "max_order_yen": 225000,
@@ -12,5 +23,5 @@
   "max_buy_orders": 15,
   "min_tv20": 30000000.0
  },
- "sig": "4504e3be2b064f86d2b6d645e3bdb600c0c934f270b1a7d6024e680422115dbb"
+ "sig": "4c9e67a1e697d1de4339e25e6e79468378a80281193e01825f04d51299957a14"
 }
