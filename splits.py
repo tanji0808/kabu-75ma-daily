@@ -147,11 +147,12 @@ def fix_prices(prices: dict) -> list:
                 continue
             i = best[1]
             df = df.copy()
+            k = np.where(np.arange(len(df)) < i, f, 1.0)
             for col in ("Open", "High", "Low", "Close", "Adj Close"):
                 if col in df:
-                    df.iloc[:i, df.columns.get_loc(col)] = df[col].iloc[:i].astype(float) * f
+                    df[col] = df[col].astype(float) * k
             if "Volume" in df:
-                df.iloc[:i, df.columns.get_loc("Volume")] = df["Volume"].iloc[:i].astype(float) / f
+                df["Volume"] = df["Volume"].astype(float) / k
             prices[c] = df
             out.append((c, str(d)[:10], float(f)))
     FIXED_PRICES.extend(out)
