@@ -84,7 +84,10 @@ jobs:
           git add data/forward.json data/forward2.json data/forward_corp.json data/forward_mini.json data/forward_auto.json data/auto_orders.json data/jq data/jpx 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "フォワードテストの記録を更新 $(TZ=Asia/Tokyo date +%Y-%m-%d)"
-            git pull --rebase -q origin main && git push -q
+            # 2026-12-05：同時に動いた別の実行と、同じデータのファイル（圧縮ファイル）がぶつかると失敗してページが作られなかった（12/4）。
+            # ぶつかったら、この実行で取った新しいほうを優先してもう一度。それでもだめなら保存はあきらめて、ページは作る
+            git pull --rebase -q origin main || { git rebase --abort; git pull --rebase -q -X theirs origin main; } || { git rebase --abort; echo "::warning::記録の保存がぶつかったので今回は保存しませんでした"; exit 0; }
+            git push -q || echo "::warning::記録を保存できませんでした（push）"
           fi
       - name: 画面を用意
         run: |

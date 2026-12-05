@@ -74,15 +74,31 @@ def pit_fund(recs: list[dict]) -> dict:
             f["roe"] = y["NP"] / y["Eq"]
         if _v(y["OP"]) is not None and _v(y["Sales"]):
             f["om"] = y["OP"] / y["Sales"]
-    for r in reversed(stm):
+    for i, r in enumerate(reversed(stm)):
         if _v(r["BPS"]):
             f["bps"] = adj(r, r["BPS"])
+            # 2026-12-05：1株純資産（BPS）はふつう通期の決算にしか載らないので、そのあとの増資・合併・大きな利益や損失で
+            # 純資産が大きく変わっても、次の通期決算まで古いまま（オプトラン 1,439円→実際は約2,220円、キオクシア 854円→約1,830円）。
+            # そのあとの四半期の開示の純資産（Eq）と自己株式を除いた株数が2割以上変わっていたら、その比率で今の値に直す
+            # （純資産には優先株・少数株主持分も入るので、BPSを直接は割り算しない）
+            later = [x for x in stm[len(stm) - i:] if _v(x["Eq"]) and str(x["CurPerEn"]) > str(r["CurPerEn"])]
+            if later and _v(r["Eq"]) and r["Eq"] > 0 and later[-1]["Eq"] > 0 and f["bps"] > 0:
+                l_ = later[-1]
+                net = lambda x: (_v(x["ShOutFY"]) or 0) - (_v(x["TrShFY"]) or 0)
+                k_ = l_["Eq"] / r["Eq"] * (net(r) / net(l_) if net(r) > 0 and net(l_) > 0 else 1.0)
+                if k_ > 1.2 or k_ < 1 / 1.2:
+                    f["bps"] = f["bps"] * k_
+                    f["bps_fix"] = round(k_, 3)
             break
     # 予想EPS・予想配当：いちばん新しい開示（予想の修正も含む）。通期決算の開示では「来期の予想」
     for r in reversed(recs):
         is_fy = r["CurPerType"] == "FY" and "FinancialStatements" in str(r["DocType"])
         fe = _v(r["NxFEPS"]) if is_fy else _v(r["FEPS"])
         if fe is not None:
+            # 2026-12-05：予想EPSがちょうど「0」（予想の純利益も0）は「未定」の意味（加藤製作所）。予想なしとして扱う
+            fnp = _v(r["NxFNp"]) if is_fy else _v(r["FNP"])
+            if fe == 0 and not fnp:
+                break
             f["feps"] = adj(r, fe)
             break
     # 2026-12-03：四半期の開示で予想配当が「0」になっている例（未定の意味。カカクコム・NSユナイテッド海運など）は、

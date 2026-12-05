@@ -60,6 +60,18 @@ def run(prices: dict, master: pd.DataFrame, cands: list[dict]) -> dict:
         except Exception:  # noqa
             out["warn"].append(f"{label}：記録が読めない")
 
+    # 2026-12-05：信用残で、同じ銘柄（4桁）・同じ週に2行以上（優先株の行が混ざるなど）→ 買い残・売り残が混ざる
+    try:
+        mg = splits.read_margin(usecols=["Date", "Code", "LongVol"])
+        mg = mg[mg["Date"] >= (date.today() - timedelta(days=60)).isoformat()]
+        mg = mg.assign(c4=mg["Code"].str[:4])
+        dup = mg[mg.duplicated(["c4", "Date"], keep=False)]
+        if len(dup):
+            cs = sorted(set(dup["Code"].str[:4]))
+            out["warn"].append(f"信用残で同じ銘柄・同じ週に2行以上 {len(cs)}銘柄（買い残が混ざる）：" + "、".join(f"{c} {names.get(c, '')}" for c in cs[:8]))
+    except Exception as e:  # noqa
+        out["warn"].append(f"信用残の重複の点検に失敗（{e}）")
+
     # ② 株式分割
     t = splits.table()
     since = (date.today() - timedelta(days=14)).isoformat()
@@ -128,19 +140,29 @@ def run(prices: dict, master: pd.DataFrame, cands: list[dict]) -> dict:
     try:
         y = json.load(open("data/fundamentals.json", encoding="utf-8"))
         import short_rel_pit as sp
-        diff = []
+        diff, fixed = [], []
         for c in prime:
             recs = fins.get(c)
-            yb = (y.get(c) or {}).get("bps")
-            if not recs or not yb:
+            if not recs:
                 continue
-            jb = sp.pit_fund(recs).get("bps")
+            pf = sp.pit_fund(recs)
+            if pf.get("bps_fix"):
+                fixed.append((c, pf["bps_fix"]))
+            yb = (y.get(c) or {}).get("bps")
+            if not yb:
+                continue
+            jb = pf.get("bps")
             if jb and yb > 0 and jb > 0 and not (1 / 1.5 < jb / yb < 1.5):
                 diff.append((c, jb, yb))
         if diff:
             out["warn" if len(diff) > 40 else "ok"].append(
                 f"J-Quants と yfinance で1株純資産が1.5倍以上違う {len(diff)}件（J-Quantsの値を使っています）：" +
                 "、".join(f"{c} {names.get(c, '')} {jb:,.0f}／{yb:,.0f}円" for c, jb, yb in diff[:6]))
+        # 2026-12-05：通期決算のBPSが古い（そのあとの増資・合併・大きな損益で純資産が2割以上変わった）→ 四半期の純資産で直した銘柄
+        if fixed:
+            fixed.sort(key=lambda x: -abs(np.log(x[1])))
+            out["ok"].append(f"1株純資産を四半期の純資産で今の値に直した {len(fixed)}件（通期決算のBPSが古い）：" +
+                             "、".join(f"{c} {names.get(c, '')} ×{k:.2f}" for c, k in fixed[:6]))
     except Exception as e:  # noqa
         out["warn"].append(f"yfinance との照合に失敗（{e}）")
 

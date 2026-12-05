@@ -107,6 +107,9 @@ def adjust_margin(df: pd.DataFrame) -> pd.DataFrame:
 def read_margin(**kw) -> pd.DataFrame:
     """data/jq/margin_interest.csv.gz を読み、株数の列を数値にして分割を調整して返す。"""
     m = pd.read_csv("data/jq/margin_interest.csv.gz", dtype={"Code": str, "Date": str}, **kw)
+    # 2026-12-05：優先株の行（コードの5桁目が0以外。伊藤園・日本航空・ANA・ソフトバンクなど）は、
+    # 4桁にまとめると普通株と同じ銘柄の同じ週に2行になり、買い残・売り残が混ざるので除く
+    m = m[m["Code"].astype(str).str.len().ne(5) | m["Code"].astype(str).str.endswith("0")]
     for c in MARGIN_VOL:
         if c in m:
             m[c] = pd.to_numeric(m[c], errors="coerce")

@@ -147,6 +147,7 @@ def margin_latest() -> tuple[dict, str | None]:
     p = "data/jq/margin_interest.csv.gz"
     if os.path.exists(p):
         m = pd.read_csv(p, dtype=str)
+        m = m[m["Code"].str.len().ne(5) | m["Code"].str.endswith("0")]   # 2026-12-05：優先株の行を除く（普通株と混ざる）
         m["LongVol"] = pd.to_numeric(m["LongVol"], errors="coerce")
         for c, g in m.sort_values("Date").groupby(m["Code"].str[:4]):
             hist[c] = list(zip(g["Date"], g["LongVol"]))
@@ -180,6 +181,8 @@ def margin_latest() -> tuple[dict, str | None]:
                     if not pk:
                         break
                 for x in rows:
+                    if len(x["Code"]) == 5 and not x["Code"].endswith("0"):   # 優先株の行は除く
+                        continue
                     hist.setdefault(x["Code"][:4], []).append((x["Date"], float(x.get("LongVol") or 0)))
                 if rows:
                     print(f"  信用残（{d}）: {len(rows)}銘柄")
@@ -334,7 +337,8 @@ def loan_kind() -> dict:
     p = "data/jq/master.csv"
     if os.path.exists(p):
         m = pd.read_csv(p, dtype=str)
-        out = {c[:4]: {"貸借": "貸", "信用": "制"}.get(n, "他") for c, n in zip(m["Code"], m["MrgnNm"])}
+        # 2026-12-05：優先株（コードの5桁目が0以外。伊藤園・日本航空・ソフトバンクなど）は普通株の区分を上書きしないよう除く
+        out = {c[:4]: {"貸借": "貸", "信用": "制"}.get(n, "他") for c, n in zip(m["Code"], m["MrgnNm"]) if str(c).endswith("0")}
     p = "data/jpx/margin.csv.gz"
     if os.path.exists(p):
         m = pd.read_csv(p, dtype=str)
@@ -1966,7 +1970,7 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
             names = dict(zip(master["コード"], master["銘柄名"]))
             if os.path.exists("data/jq/master.csv"):
                 jm = pd.read_csv("data/jq/master.csv", dtype=str)
-                names.update({c[:4]: n for c, n in zip(jm["Code"], jm["CoName"]) if c[:4] not in names})
+                names.update({c[:4]: n for c, n in zip(jm["Code"], jm["CoName"]) if c[:4] not in names and str(c).endswith("0")})
             ipos = ipo_candidates(ipo_prices, lst, topix(), fins_recent(), margin_alert_recent(), names)
     except Exception as e:
         print(f"  IPOの判定に失敗（{e}）")
