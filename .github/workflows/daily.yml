@@ -5,6 +5,7 @@ on:
     # GitHubの定時実行は混雑で30分〜1時間ほど遅れることがあるため、2回実行して確実に当日分を反映する
     - cron: "55 6 * * 1-5"   # 平日 15:55（日本時間）ごろ。大引け15:30の後
     - cron: "20 8 * * 1-5"   # 平日 17:20（日本時間）ごろ。念のためもう一度
+    - cron: "40 10 * * 1-5"  # 平日 19:40（日本時間）ごろ。2026-12-06：2回とも失敗した日のための3回目
   workflow_dispatch:          # 「Run workflow」ボタンで手動実行もできる
     inputs:
       fund_limit:
@@ -45,7 +46,11 @@ jobs:
           git add data/fundamentals.json 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "財務データを更新 $(TZ=Asia/Tokyo date +%Y-%m-%d)"
-            git pull --rebase -q origin main && git push -q
+            # 2026-12-06：ぶつかっても止まらないように（以前はここで失敗すると、ページが作られなかった）
+            for i in 1 2 3 4 5; do
+              { git pull --rebase -q origin main || { git rebase --abort; git pull --rebase -q -X theirs origin main; }; } && git push -q && break
+              git rebase --abort 2>/dev/null || true; echo "保存がぶつかったので、少し待ってやり直します（$i回目）"; sleep $((i * 15))
+            done || true
           fi
       - name: J-Quantsの決算・信用残を更新（取れた分だけ。失敗しても続ける）
         continue-on-error: true
@@ -87,8 +92,13 @@ jobs:
             git commit -m "フォワードテストの記録を更新 $(TZ=Asia/Tokyo date +%Y-%m-%d)"
             # 2026-12-05：同時に動いた別の実行と、同じデータのファイル（圧縮ファイル）がぶつかると失敗してページが作られなかった（12/4）。
             # ぶつかったら、この実行で取った新しいほうを優先してもう一度。それでもだめなら保存はあきらめて、ページは作る
-            git pull --rebase -q origin main || { git rebase --abort; git pull --rebase -q -X theirs origin main; } || { git rebase --abort; echo "::warning::記録の保存がぶつかったので今回は保存しませんでした"; exit 0; }
-            git push -q || echo "::warning::記録を保存できませんでした（push）"
+            # 2026-12-06：保存をあきらめるとその日の合図が記録に残らないので、少し待って最大5回やり直す
+            ok=0
+            for i in 1 2 3 4 5; do
+              if { git pull --rebase -q origin main || { git rebase --abort; git pull --rebase -q -X theirs origin main; }; } && git push -q; then ok=1; break; fi
+              git rebase --abort 2>/dev/null || true; echo "記録の保存がぶつかったので、少し待ってやり直します（$i回目）"; sleep $((i * 15))
+            done
+            [ $ok = 1 ] || echo "::warning::記録を5回とも保存できませんでした。ページは作ります（次の実行でもう一度記録します）"
           fi
       - name: 画面を用意
         run: |

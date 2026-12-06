@@ -606,6 +606,23 @@ def jp_bdays(start: str, end: str) -> list[str]:
     return [d.strftime("%Y-%m-%d") for d in days if not ((d.month == 12 and d.day == 31) or (d.month == 1 and d.day <= 3))]
 
 
+def stale_html(data_date: str) -> str:
+    """2026-12-06：ページが古いまま（その日の自動更新が失敗した）ことが、見た人に分かるようにする。
+    見ている時刻（日本時間）で、data_date より後の営業日の18:30を過ぎていたら、赤い注意を出す（祝日は除く）。"""
+    try:
+        nxt = jp_bdays((pd.Timestamp(data_date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                       (pd.Timestamp(data_date) + pd.Timedelta(days=20)).strftime("%Y-%m-%d"))
+    except Exception:  # noqa
+        return ""
+    return ('<div id="stale" style="display:none;background:#fde8e8;border:2px solid #e05050;border-radius:8px;padding:10px 12px;margin:8px 0;font-weight:600"></div>'
+            '<script>(function(){var d=' + json.dumps(data_date) + ',n=' + json.dumps(nxt) + ';'
+            'var now=new Date(Date.now()+9*3600e3).toISOString().slice(0,16).replace("T"," ");'
+            'var miss=n.filter(function(x){return now>=x+" 18:30";});'
+            'if(miss.length){var e=document.getElementById("stale");e.style.display="block";'
+            'e.textContent="⚠ この画面は"+d+"の終値の内容です。"+miss[miss.length-1]+"の分の更新がまだです（自動更新が遅れているか失敗しています）。"'
+            '+"この画面の売買の指示は古い可能性があるので、そのまま注文しないでください。";}})();</script>')
+
+
 def monthend_window(today_: str) -> tuple[str, str] | None:
     """明日以降に買う日が来る一番近い「月末月初」の (買う日, 売る日)。買う日＝月末の4営業日前、売る日＝翌月の3営業日目。"""
     y, m = int(today_[:4]), int(today_[5:7])
@@ -1792,7 +1809,7 @@ main{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:18px;margin:4px
 .tw{{overflow:auto}}table{{border-collapse:collapse;width:100%;font-size:13px}}th,td{{padding:6px 8px;border-bottom:1px solid #efede7;text-align:left;white-space:nowrap}}
 th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{background:#fff8ec;border:1px solid #f0d9b0;color:#b26b00;padding:8px 10px;border-radius:6px;font-size:12.5px}}
 .stats{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}}.stat{{background:#faf9f6;border:1px solid #efede7;border-radius:8px;padding:8px 10px}}
-.stat .k{{font-size:11px;color:#6b6a65}}.stat .v{{font-size:16px;font-weight:700}}a{{color:#1f4e79}}</style></head><body><main>
+.stat .k{{font-size:11px;color:#6b6a65}}.stat .v{{font-size:16px;font-weight:700}}a{{color:#1f4e79}}</style></head><body><main>{stale_html(data_date)}
 <a href="./" class="sub">← スクリーナーに戻る</a>　<a href="docs.html" class="sub">📘 まとめ資料（PDF）</a>　<a href="houjin.html" class="sub">🏢 法人の売買</a>　<a href="mini.html" class="sub">🪙 ミニ株の売買</a>　<a href="auto.html" class="sub">🤖 自動売買</a>
 <h1>今日の売買（個人・信用1.3倍：新高値・IPO・IR・リバウンド・窓あけ下げ・権利取り前・月末月初・空売り・2516の保険＋別枠の年末の反発／75日線は空いたお金で任意）</h1>
 <div class="card"><div class="stats">

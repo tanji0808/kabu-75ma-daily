@@ -257,7 +257,7 @@ main{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:18px;margin:4px
 .stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}}.stat .k{{font-size:11.5px;color:#6b6a65}}.stat .v{{font-size:17px;font-weight:700}}
 .tw{{overflow-x:auto}}table{{border-collapse:collapse;width:100%;font-size:13px}}th,td{{padding:5px 7px;border-bottom:1px solid #eeece6;text-align:left;vertical-align:top}}
 th{{font-size:12px;color:#6b6a65;font-weight:500;white-space:nowrap}}.none{{color:#999}}.warn{{background:#fff4e5;border:1px solid #f0c27b;border-radius:8px;padding:8px 10px}}a{{color:#1f4e79}}
-</style></head><body><main>
+</style></head><body><main>{ft.stale_html(data_date)}
 <a href="forward2.html" class="sub">← 個人の今日の売買</a>　<a href="backtest.html" class="sub">バックテスト結果</a>　<a href="docs.html" class="sub">📘 まとめ資料</a>
 <h1>法人の売買（eスマート証券・アプリで注文）</h1>
 <div class="sub">{h.escape(data_date)} 終値時点。記録開始 {h.escape(start)}。IRトレード・IPO・新高値・リバウンド・権利取り前・月末月初・年末の反発＋下げ切りの2516。現物のみ（信用は使わない）。注文は朝9時前にアプリで入れる（SOR注文で手数料無料）。</div>
