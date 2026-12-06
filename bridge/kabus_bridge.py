@@ -300,8 +300,9 @@ def job_gapdown(api, od, st, halt=None):
 def job_after(api, od, st, halt=None):
     """寄りで約定した買いに、損切りの逆指値を付ける（買値から計算）。"""
     if api.mode == "dry":
-        log("  [練習] 約定した買いに損切りの逆指値を付ける（新高値−6%・IR/IPO/リバウンド/窓あけ下げ−10%）"); return
-    stop_pct = {"newhigh": 0.06, "ipo": 0.10, "ir": 0.10, "rebound": 0.10, "gapdown": 0.10}
+        log("  [練習] 約定した買いに損切りの逆指値を付ける（新高値−6%・IR/リバウンド−10%・IPO/窓あけ下げ−15%）"); return
+    # 2026-12-06：IPO・窓あけ下げの損切りを−10%→−15%に（forward_test2 の IPO_STOP・GD_STOP と同じ）
+    stop_pct = {"newhigh": 0.06, "ipo": 0.15, "ir": 0.10, "rebound": 0.10, "gapdown": 0.15}
     side_of = {o["code"]: o.get("side") for o in od["orders"] if o["action"] == "buy"}
     side_of.update({w["code"]: "gapdown" for w in (od.get("gapdown") or {}).get("watch", [])})
     for p in api.positions() or []:

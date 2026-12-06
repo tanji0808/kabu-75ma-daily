@@ -36,7 +36,7 @@
            米S&P500の前日終値が200日線より下の時も見送り（2026-11-27 追加）。
   IPOセカンダリー（2026-11-23 採用）: 上場から250営業日以内に、終値が上場来高値を初めて上に抜けた日（上場から10営業日以上・その高値は5営業日以上前）。
            20日平均の売買代金1.43億円以上。4つのうち2つ以上：上場来高値からの下げが44%以内／決算から21日以内／上場来高値から21営業日以上／TOPIXが52週高値圏でない。
-           さらに：信用取引の注意に載っていない・直近60日の上昇58%未満。翌営業日の始値で買い、−10%で損切り・+30%で利確・120営業日で手じまい。
+           さらに：信用取引の注意に載っていない・直近60日の上昇58%未満。翌営業日の始値で買い、−15%で損切り・+30%で利確・120営業日で手じまい（2026-12-06：損切り−10%→−15%）。
   資金の分け方 : 現物の7つは1つの枠（今の資金）を共有し、同じ日は窓あけ下げ→権利取り前→リバウンド→IPO→新高値→IR→75日線の買いの順（2026-11-27 時点）。
            1回（資金＝今の資金×1.3・信用）：新高値＝資金の4%／IR・IPO・窓あけ下げ＝7%／リバウンド＝9%／75日線の買いは休止。同時に持てる数は10・12・10銘柄。空売りは信用の建玉で別枠。
 信用残・決算データは J-Quants（data/jq/ と API）。信用残が取れない日は空売りの判定ができないので「判定できず」と記録する。
@@ -55,7 +55,7 @@ import numpy as np
 import pandas as pd
 
 LEDGER = os.environ.get("FORWARD2_PATH", "data/forward2.json")
-RULE_ID = "combo_v20"   # v2: 空売りはランク5以下→割高点数1以上、買いはROE4%未満を除く。v3: 空売りに海外投資家の見送り・信用取引の注意の加点・貸借銘柄だけ。v4: 新高値ブレイクを追加。v5: IPOを追加・現物3つで枠を共有（2026-11-23から）。v6: IRトレードを追加・現物4つで枠を共有・資金1,500万円（2026-11-27から）。v7: リバウンドと権利取り前を追加（2026-11-27から）。v8: 外部要因の再チェック：IRは営業利益率4.6%以上・新高値はS&P500が200日線より上・75日線の買いは市場の信用倍率3.67倍以上（2026-11-27から）。v9: 年末の反発（別枠1,000万円）を追加。v10: 窓あけ下げ（急落の2日目から）を追加。v11: 新高値の追いかけを+20%・−20%に。v12: リバウンドに25日線−10%での利確を追加。v13: 窓あけ下げは急落の朝のあと5営業日、毎朝買う（今朝の数の確認をやめた）。v14: 75日線の買いは大株主が売っている銘柄を見送り。v15: 信用1.3倍・IR/IPO/窓あけ7%・リバウンド9%・75日線の買いは休止。v16: リバウンドはVIX20以上で2倍・信用評価損益率−10%以下で枠2倍まで。v17: 窓あけ下げはTOPIX60日−25%以下で見送り（2008年からの18年検証）。v18: 月末月初（1306・10%）を追加・リバウンドは5日目・25日線−5%で利確・窓あけ下げの利確+15%。v19: 落ち込み対策（リバウンド合計30%・窓あけ40%まで、日経平均の200日線で見送り）。v20: VIX32以上は空売りを休む・2516（グロース250ETF）の保険の売りと下げ切りの買い・サイト前の信用の買いを表示
+RULE_ID = "combo_v21"   # v21（2026-12-06）: IPOの損切り−10%→−15%、窓あけ下げは利確+15%をやめて損切り−10%→−15%（J-Quantsの18年半・上場廃止を含む検証。2008〜2017年で選び、2018〜2026年で確かめた）。 v2: 空売りはランク5以下→割高点数1以上、買いはROE4%未満を除く。v3: 空売りに海外投資家の見送り・信用取引の注意の加点・貸借銘柄だけ。v4: 新高値ブレイクを追加。v5: IPOを追加・現物3つで枠を共有（2026-11-23から）。v6: IRトレードを追加・現物4つで枠を共有・資金1,500万円（2026-11-27から）。v7: リバウンドと権利取り前を追加（2026-11-27から）。v8: 外部要因の再チェック：IRは営業利益率4.6%以上・新高値はS&P500が200日線より上・75日線の買いは市場の信用倍率3.67倍以上（2026-11-27から）。v9: 年末の反発（別枠1,000万円）を追加。v10: 窓あけ下げ（急落の2日目から）を追加。v11: 新高値の追いかけを+20%・−20%に。v12: リバウンドに25日線−10%での利確を追加。v13: 窓あけ下げは急落の朝のあと5営業日、毎朝買う（今朝の数の確認をやめた）。v14: 75日線の買いは大株主が売っている銘柄を見送り。v15: 信用1.3倍・IR/IPO/窓あけ7%・リバウンド9%・75日線の買いは休止。v16: リバウンドはVIX20以上で2倍・信用評価損益率−10%以下で枠2倍まで。v17: 窓あけ下げはTOPIX60日−25%以下で見送り（2008年からの18年検証）。v18: 月末月初（1306・10%）を追加・リバウンドは5日目・25日線−5%で利確・窓あけ下げの利確+15%。v19: 落ち込み対策（リバウンド合計30%・窓あけ40%まで、日経平均の200日線で見送り）。v20: VIX32以上は空売りを休む・2516（グロース250ETF）の保険の売りと下げ切りの買い・サイト前の信用の買いを表示
 LOT_BUY = {6: 0.5, 7: 1.0, 8: 1.5}
 CAPITAL = float(os.environ.get("FORWARD2_CAPITAL", "10000000"))   # 最初の資金（2026-11-29：1,500万円→1,000万円）
 BASE = 13_000_000      # 元のルール（買い1,000万円＋空売りの保証金300万円）の規模。資金がこの何倍かで金額を変える
@@ -87,7 +87,9 @@ RB_TP_DEV = -0.05   # リバウンドの利確：合図の日の25日線の−5%
 RB_LIMIT, RB_STOP, RB_HOLD = 0.03, 0.10, 5   # リバウンド（2026-11-27 追加）：前日終値−3%に指値、買値−10%で損切り、買った日を1日目として3日目の引けで売る
 YE_CAP, YE_N, YE_YTD, YE_TV = 10_000_000, 20, -0.40, 3e7   # 年末の反発（2026-11-27 追加・別枠1,000万円）：その年に40%以上下げた銘柄（売買代金3,000万円以上）を下げの大きい順に20銘柄
 YE_BUY, YE_SELL = 5, 5   # 大納会の5営業日前の引けで買い、1月の5営業日目の引けで売る
-UNIT_GD, GD_GAP, GD_DEV, GD_TV, GD_TP, GD_STOP = 0.07, 0.05, 0.05, 1e8, 0.15, 0.10   # 窓あけ下げ（2026-11-27 追加）
+UNIT_GD, GD_GAP, GD_DEV, GD_TV, GD_TP, GD_STOP = 0.07, 0.05, 0.05, 1e8, None, 0.15   # 窓あけ下げ（2026-11-27 追加）
+# 2026-12-06：利確+15%をやめ（None＝利確なし）、損切りを−10%→−15%に。前半（2008〜2017年）1回あたり+2.1%→+2.4%・損切り21%→13%、
+# 後半（2018〜2026年）+3.7%→+3.8%・損切り13%→6%。儲けはほぼ同じで、損切りになる回数が半分くらいになる
 SIDE_CAP = {"rebound": 0.30, "gapdown": 0.40}   # 落ち込みを抑える（2026-11-28・18年検証）：リバウンドは合計で資金の30%まで、窓あけ下げは40%まで
 RB_N225_RULE = True       # リバウンド：日経平均が200日線より下で、TOPIXの20日の下げが−3%より小さい（じわじわ下げ）時は見送り
 GD_N225_MIN = -0.20       # 窓あけ下げ：日経平均が200日線より20%以上下（深い下げ相場）の時は見送り
@@ -95,7 +97,7 @@ GD_T60_MIN = -0.25        # 窓あけ下げ：TOPIXが60営業日で−25%以下
 GD_CRASH, GD_WIN = 20, 5   # 監視リストのうち20銘柄以上が−5%以下で始まった朝＝「急落の朝」。そのあと5営業日のあいだ買う（11/27変更）
 KR_DAYS = 10                                   # 権利取り前（2026-11-27 追加）：3月・9月の権利付き最終日の10営業日前の引けでTOPIX連動ETF（1306）を資金の20%買い、権利付き最終日の引けで売る
 IR_HOLD, IR_STOP = 60, 0.10   # IRトレード：買値−10%に損切りの逆指値（2026-11-27 追加）。当たらなければ反応の日から60営業日目の引けで売る。利確なし    # 同じ日に枠が足りないときの順番（バックテストと同じ）
-IPO_STOP, IPO_TP = 0.10, 0.30
+IPO_STOP, IPO_TP = 0.15, 0.30   # 2026-12-06：損切り−10%→−15%。前半 1回あたり+4.4%→+8.0%・損切り61%→46%、後半 +6.5%→+7.4%・58%→48%（同じ取引で比べた）
 NH_MAX = 12            # 新高値の同時保有数（1回 ＝ 新高値の枠 ÷ 12）
 NH_STOP, NH_TP = 0.06, None          # 新高値：−6%損切り・利確なし
 NH_ARM, NH_TRAIL = 0.20, 0.20        # 終値で+20%に届いたら、終値の最高値−20%（最低でも買値）で追いかける（2026-11-27：+25%・−15%から変更）
@@ -873,6 +875,19 @@ def g_buy_card(g: dict | None, eq: float, free: float, sell_txt: str, note: str 
             f'<p class="sub">グロース株が急落し切った所で反発をねらう（18年半で15回・損をしたのは2008年の1回だけ）。余っているお金で資金の20%まで買い、合図の日から20営業日目{h.escape(sell_txt)}。{h.escape(note)}</p></div>')
 
 
+def _gd_tp_stat(m: dict) -> str:
+    """窓あけ下げの手動の買いの「利確」の欄（2026-12-06：利確なしのルールにも対応）。"""
+    if GD_TP:
+        return f'<div class="stat"><div class="k">利確（+{GD_TP * 100:.0f}%・指値）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
+    return '<div class="stat"><div class="k">利確</div><div class="v">なし（翌日の引けで売る）</div></div>'
+
+
+def _gd_order_txt() -> str:
+    if GD_TP:
+        return f"注文の時に返済予約で「利確 +{GD_TP * 100:.0f}%の円幅・損切り −{GD_STOP * 100:.0f}%の円幅」を付ける。"
+    return f"注文の時に返済予約で「損切り −{GD_STOP * 100:.0f}%の円幅」の逆指値を付ける（利確はしない）。"
+
+
 def manual_card_html(items: list[dict], who: str = "") -> str:
     """75日線トレードで（サイトの外で）買った株のカード。個人・法人のページで使う。"""
     import html as h
@@ -896,7 +911,7 @@ def manual_card_html(items: list[dict], who: str = "") -> str:
         f'<div class="stat"><div class="k">株数・買値（買った日 {m["entry_date"]}）</div><div class="v">{m["shares"]:,}株・{float(m["entry"]):,.1f}円</div><div class="k">{h.escape(m.get("lots", ""))}</div></div>'
         f'<div class="stat"><div class="k">今（{h.escape(m.get("data_date", ""))}の終値）・損益</div><div class="v">{m.get("now", 0):,.1f}円・{m.get("ret", 0):+.2f}%</div><div class="k">{yen(m.get("pnl", 0))}</div></div>'
         f'<div class="stat" style="border-color:#e0a040"><div class="k">ロスカット（終値で判断）・{h.escape(m.get("stage", m.get("status", "")))}</div><div class="v" style="color:#b03030">{m["stop_txt"]}</div></div>'
-        + (f'<div class="stat"><div class="k">利確（+15%・指値）</div><div class="v">{m.get("lock_px", 0):,.0f}円</div></div>'
+        + (_gd_tp_stat(m) +
            f'<div class="stat"><div class="k">手じまいの期限</div><div class="v" style="font-size:14px">{m.get("end120", "")}</div></div></div>'
            if m.get("rule") == "窓あけ下げ" else
            (f'<div class="stat"><div class="k">利益確保ライン（通過済み：今は上のロスカットの方が高いので、そちらで判断）</div><div class="v" style="color:#999">{m.get("lock_px", 0):,.0f}円</div></div>'
@@ -956,25 +971,25 @@ def manual_positions(prices: dict) -> list[dict]:
                 r["split_note"] = f"買ったあとの株式分割で、買値・株数を直しました（×{k_:.3g}）"
         except Exception:  # noqa
             pass
-        if p.get("rule") == "窓あけ下げ":   # 2026-12-01：窓あけ下げの手動の買い。+15%で利確・−10%で損切り・どちらもなければ翌営業日の大引けで売り
+        if p.get("rule") == "窓あけ下げ":   # 2026-12-01：窓あけ下げの手動の買い。損切り・利確はルールの値（GD_STOP・GD_TP）。届かなければ翌営業日の大引けで売り
             hi_, lo_ = df["High"].to_numpy(float), df["Low"].to_numpy(float)
-            tp, sl = buy * 1.15, buy * 0.90
+            tp, sl = (buy * (1 + GD_TP) if GD_TP else float("inf")), buy * (1 - GD_STOP)
             L = len(c) - 1
             r.update(now=float(c[L]), ret=(c[L] / buy - 1) * 100, pnl=(c[L] - buy) * p["shares"], lock_px=tp, data_date=dates[L],
                      end120=str(np.busday_offset(np.datetime64(p["entry_date"]), 1, roll="forward")) + "の大引け")
             done = None
             for j in range(e, min(len(c), e + 2)):
                 if lo_[j] <= sl:
-                    done = f"{dates[j]}に{sl:,.0f}円以下になったので損切り（−10%）"; break
+                    done = f"{dates[j]}に{sl:,.0f}円以下になったので損切り（−{GD_STOP * 100:.0f}%）"; break
                 if hi_[j] >= tp:
-                    done = f"{dates[j]}に{tp:,.0f}円以上になったので利確（+15%）"; break
+                    done = f"{dates[j]}に{tp:,.0f}円以上になったので利確（+{(GD_TP or 0) * 100:.0f}%）"; break
                 if j == e + 1:
                     done = f"{dates[j]}の大引けで売り（{c[j]:,.0f}円・{(c[j] / buy - 1) * 100:+.1f}%）"
             if done:
                 r.update(status="売り", stage="手じまい済みのはず", stop=None, order=done + "。売ったら教えてください（ここから消します）")
             else:
-                r.update(status="保有", stage="窓あけ下げ（損切り −10%）", stop=sl,
-                         order=f"利確 {tp:,.0f}円の指値と、損切り {sl:,.0f}円以下で成行の逆指値をOCOで。どちらにも届かなければ {r['end120']}で売り（明日の朝に引成へ出し直す）")
+                r.update(status="保有", stage=f"窓あけ下げ（損切り −{GD_STOP * 100:.0f}%）", stop=sl,
+                         order=(f"利確 {tp:,.0f}円の指値と、損切り {sl:,.0f}円以下で成行の逆指値をOCOで。" if GD_TP else f"損切り {sl:,.0f}円以下で成行の逆指値。") + f"届かなければ {r['end120']}で売り（明日の朝に引成へ出し直す）")
             out.append(r)
             continue
         width = buy - d1[e - 1] if d1[e - 1] < buy else buy * 0.03
@@ -1307,7 +1322,7 @@ def evaluate(ledger: dict, prices: dict) -> list[dict]:
                 df.iloc[j_, df.columns.get_loc("Low")] = min(float(df["Low"].iloc[j_]), float(s["entry_override"]))
         if s["side"] == "gapdown":
             oo_, hh_, ll_, cc_ = (df[x_].to_numpy(float) for x_ in ("Open", "High", "Low", "Close"))
-            entry = float(oo_[i]); tp = entry * (1 + GD_TP); sl = entry * (1 - GD_STOP)
+            entry = float(oo_[i]); tp = entry * (1 + GD_TP) if GD_TP else float("inf"); sl = entry * (1 - GD_STOP)
             hit = None
             for j in range(i, min(len(dates), i + 2)):
                 if j > i and oo_[j] <= sl:
@@ -1315,17 +1330,17 @@ def evaluate(ledger: dict, prices: dict) -> list[dict]:
                 if ll_[j] <= sl:
                     hit = (j, sl, f"損切り（−{GD_STOP * 100:.0f}%）"); break
                 if j > i and oo_[j] >= tp:
-                    hit = (j, oo_[j], f"利確（+{GD_TP * 100:.0f}%）"); break
+                    hit = (j, oo_[j], f"利確（+{(GD_TP or 0) * 100:.0f}%）"); break
                 if hh_[j] >= tp:
-                    hit = (j, tp, f"利確（+{GD_TP * 100:.0f}%）"); break
+                    hit = (j, tp, f"利確（+{(GD_TP or 0) * 100:.0f}%）"); break
                 if j == i + 1:
                     hit = (j, cc_[j], "翌日の引けで売り"); break
-            r["stop_px"], r["tp_px"] = round(sl, 1), round(tp, 1)
+            r["stop_px"], r["tp_px"] = round(sl, 1), (round(tp, 1) if GD_TP else None)
             if hit:
                 r.update(status="決済済み", entry=round(entry, 1), entry_date=dates[i], exit_date=dates[hit[0]], ret=round((hit[1] / entry - 1) * 100, 2), why=hit[2])
             else:
                 r.update(status="保有中", entry=round(entry, 1), entry_date=dates[i], now=round(cc_[-1], 1), ret=round((cc_[-1] / entry - 1) * 100, 2),
-                         order=f"利確 {tp:,.0f}円・損切り {sl:,.0f}円（返済予約）。届かなければ明日の引けで売る")
+                         order=(f"利確 {tp:,.0f}円・" if GD_TP else "") + f"損切り {sl:,.0f}円（逆指値・返済予約）。届かなければ明日の引けで売る")
             amt = s.get("amount") or 0
             r["pnl"] = round(amt * r["ret"] / 100 - amt * COST)
             out.append(r)
@@ -1709,14 +1724,14 @@ def build_page(ledger: dict, rows: list[dict], today_buy: list, today_short: lis
     if gi.get("active_tomorrow"):
         gd_head = (f'<p class="warn">直近5営業日に「急落の朝」がありました（{"・".join(gi.get("crash", []))}）。<b>明日の朝も大きく下げて始まりそうなら、窓あけ下げを実行</b>：'
                    f'8:55ごろ気配を見て、下の一覧のうち「寄りの気配が−5%の値段以下」の銘柄を、下げの大きい順に10銘柄まで寄りで買う（「−5%の値段」で寄付の指値＝寄指にすると、ロックされる資金が少なくて済む）。'
-                   f'注文の時に返済予約で「利確 +{GD_TP * 100:.0f}%の円幅・損切り −{GD_STOP * 100:.0f}%の円幅」を付ける。届かなければ翌日の引けで売る。'
+                   f'{_gd_order_txt()}届かなければ翌日の引けで売る。'
                    f'対象期間中は毎朝この形（その朝が急落でなくても、−5%以下で始まった銘柄があれば買う）。'
                    f'<b>必ず寄り付きで買う（寄った後に買わない）</b>：分足で直近2年の48件を確かめると、寄った後は平均で+1%前後戻すので、9:15以降に買うと1回の儲けが約半分（+4.5%→+2.5%）になった。寄らなかった・寄りを逃した銘柄は見送り。</p>')
         tw = sorted(gi.get("tomorrow") or [], key=lambda z: -z["tv20"])[:60]
         unit_ = info.get("equity", CAPITAL) * LEVERAGE * UNIT_GD
         gd_cols = [("銘柄", link), ("今日の終値", lambda x: f'{x["close"]:,.1f}円'), ("寄りがこれ以下なら買う", lambda x: f'{x["close"] * (1 - GD_GAP):,.0f}円'),
                    ("25日線から", lambda x: f'{x["dev"]:+.0f}%'), ("株数の目安", lambda x: f'{int(unit_ // (x["close"] * (1 - GD_GAP)) // 100 * 100):,}株'),
-                   ("利確の円幅", lambda x: f'+{x["close"] * (1 - GD_GAP) * GD_TP:,.0f}円'), ("損切りの円幅", lambda x: f'−{x["close"] * (1 - GD_GAP) * GD_STOP:,.0f}円')]
+                   ("利確の円幅", lambda x: f'+{x["close"] * (1 - GD_GAP) * GD_TP:,.0f}円' if GD_TP else "なし"), ("損切りの円幅", lambda x: f'−{x["close"] * (1 - GD_GAP) * GD_STOP:,.0f}円')]
         if gi.get("t60_skip"):
             gd_head = f'<p class="warn"><b>今は見送り</b>：TOPIXが60営業日で{gi["t60"] * 100:+.0f}%（{GD_T60_MIN * 100:.0f}%以下）の大暴落の最中。2008年からの18年の検証で、この時期の窓あけ下げは負けやすかったため買わない（参考に監視リストだけ表示）。</p>' + gd_head
         gd_tbl = table([dict(x, name=x.get("name", x["code"])) for x in tw], gd_cols) + (f'<p class="sub">売買代金の多い順に60銘柄まで表示（全部で{len(gi.get("tomorrow") or [])}銘柄）。円幅は「−5%の値段」で買えた場合の目安。</p>')
@@ -1805,7 +1820,7 @@ th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{b
 （{NB_HOT}件超は過熱なので見送り）。米S&P500と200日線：<b>{h.escape(str(info.get('spx_info') or '—'))}・{'上（買える）' if info.get('spx_up') else ('下（見送り）' if info.get('spx_up') is False else '—')}</b>（200日線より下の時は新高値を買わない）。購入金額はこれを反映済み。<br>損切り・利確の目安は今日の終値から計算。実際は明日の始値（買値）の−6%に損切りの逆指値。利確はしない：終値で+20%に届いたら、毎日「終値の最高値の−20%（最低でも買値）」まで逆指値を引き上げる（値段は保有中の表）。120営業日で手じまい。業種の空売り比率 {h.escape(str(info.get('sr_date')))}・空売り残高報告 {h.escape(str(info.get('ss_date')))} まで。</p></div>
 <div class="card"><h2 style="margin-top:0">明日の寄りで買う候補・IPOセカンダリー（{len(today_ipo)}件）</h2>{table(today_ipo, ipo_cols)}
 <p class="sub">直近1年のIPO {info.get('ipo_n', '—')}銘柄から判定。上場来高値を初めて抜け、20日平均の売買代金1.43億円以上、4つの条件のうち2つ以上、信用取引の注意なし、60日の上昇58%未満。
-明日の始値（買値）の−10%で損切り・+30%で利確（OCO注文）。120営業日で手じまい。</p></div>
+明日の始値（買値）の−{IPO_STOP * 100:.0f}%で損切り・+{IPO_TP * 100:.0f}%で利確（OCO注文）。120営業日で手じまい。</p></div>
 <div class="card"><h2 style="margin-top:0">明日の寄りで買う候補・IRトレード（{len(today_ir)}件）</h2>{table(today_ir, ir_cols)}
 <p class="sub">今日が「発表を受けた最初の日」の決算・業績予想の修正のうち、良いニュース（上方修正+15%以上／決算で今期予想を+5%以上引き上げ／本決算の来期予想が前期実績の+20%以上）で、
 今日+5%以上上がって高値近くで引けたもの。TOPIXが50日線より上・発表前20日の上昇30%以下・時価総額700億円以下・営業利益率（直近の通期）4.6%以上・売買代金3,000万円以上・同じ銘柄は90日に1回。

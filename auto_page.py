@@ -145,8 +145,8 @@ def run_auto(prices: dict, cands: dict, info: dict, data_date: str, out_dir: str
     orders = []
     for r in rows:
         st = str(r.get("status", ""))
-        if r["side"] == "gapdown":
-            continue
+        if r["side"] == "gapdown" and not st == "保有中":
+            continue      # 窓あけ下げの買いは gapdown（監視リスト）で出す。2026-12-06：保有中は下の hold に入れる（以前は抜けていて、2日目の損切りと引けの売りが出なかった）
         if st.startswith("明日"):
             if r["side"] == "rebound":
                 orders.append(dict(action="buy", kind="指値", code=r["code"], qty=r["shares"], price=r.get("limit"), est=r.get("last_close"), tv20=_tv20(prices.get(r["code"])), side=r["side"], note="前日終値−3%の指値。当日だけ有効"))
