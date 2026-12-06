@@ -25,7 +25,8 @@
   - 1回の注文の上限金額（auto_orders.json の limits.max_order_yen）を超える注文は出さない
   - 1日の買いの合計が資金を超える注文は出さない
   - 注文ファイルの日付（for_date）が今日でなければ何もしない
-  - 環境変数 KABUS_STOP=1 か、このフォルダに STOP というファイルがあれば何もしない
+  - 環境変数 KABUS_STOP=1・このフォルダの STOP ファイル・GitHub の data/auto_halt.txt が stop のどれかなら、新しい買いを出さない
+    （GitHubに届かず確かめられない時も買わない）。損切り・利確・時間の手じまいは止めない
 
 注意：kabuステーションAPIの項目名・コード（FrontOrderType など）は公式の資料で確認してから live にすること。
       まず dry → verify の順に動かし、ログ（bridge_log.txt）を見て確かめる。
@@ -128,7 +129,9 @@ def halted() -> str | None:
         if first.startswith("stop"):
             return "GitHub の data/auto_halt.txt が stop（スマホからの緊急停止）"
     except Exception as e:  # noqa
+        # 2026-12-06：確かめられない時は「止める」側に倒す（止まるのは新しい買いだけ。損切り・利確・手じまいは出す）
         log(f"  （緊急停止の確認ができなかった：{e}）")
+        return f"緊急停止の確認ができなかった（{e}）ので、念のため新しい買いはしない"
     return None
 
 
@@ -196,16 +199,35 @@ def save(s):
     json.dump(s, open(STATE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
+def max_order(limits, side) -> float:
+    """1回の注文の上限。手法ごとの上限（max_order_yen_by_side）があればそちらを使う（2026-12-06）。"""
+    return (limits.get("max_order_yen_by_side") or {}).get(side) or limits["max_order_yen"]
+
+
+def place(api, st, key, *args, **kw):
+    """注文を1つ出して、すぐに控えを保存する（2026-12-06）。
+    1つ失敗しても次の注文（特に損切り）は続け、やり直した時に同じ注文を二重に出さない。"""
+    try:
+        r = api.send(*args, **kw)
+    except Exception as e:  # noqa
+        log(f"  ！注文に失敗：{args[:4]} {e}")
+        return None
+    st["sent"][key] = r.get("OrderId") if isinstance(r, dict) else None
+    save(st)
+    return r
+
+
 def guard(o, limits, spent, price):
     amt = (price or 0) * o["qty"]
-    if amt > limits["max_order_yen"]:
-        log(f"  見送り（1回の上限 {limits['max_order_yen']:,}円 を超える）：{o['code']} {amt:,.0f}円"); return False
+    cap = max_order(limits, o.get("side"))
+    if amt > cap:
+        log(f"  見送り（1回の上限 {cap:,.0f}円 を超える）：{o['code']} {amt:,.0f}円"); return False
     if spent + amt > limits["max_day_buy_yen"]:
         log(f"  見送り（1日の上限を超える）：{o['code']}"); return False
     return True
 
 
-def job_morning(api, od, st):
+def job_morning(api, od, st, halt=None):
     limits = od["limits"]; spent = st.get("spent", 0)
     held = held_qty(api)
     nbuy = sum(1 for k in st["sent"] if k.startswith("buy-") or k.startswith("gd-"))
@@ -214,6 +236,8 @@ def job_morning(api, od, st):
         if key in st["sent"]:
             continue
         if o["action"] == "buy":
+            if halt:
+                log(f"  見送り（停止中）：買い {o['code']}"); continue
             if o["kind"] == "引成" and o.get("date") and o["date"] != dt.date.today().isoformat():
                 continue
             bad = sane(o, limits)
@@ -228,20 +252,22 @@ def job_morning(api, od, st):
                 if not est:
                     log(f"  見送り（値段の目安がない）：{o['code']}")
                 continue
-            r = api.send(SIDE_BUY, o["code"], o["qty"], o["kind"], price=px, note=o.get("note", ""))
-            spent += est * o["qty"]; st["sent"][key] = r.get("OrderId") if r else None
+            r = place(api, st, key, SIDE_BUY, o["code"], o["qty"], o["kind"], price=px, note=o.get("note", ""))
+            if r is not None:
+                spent += est * o["qty"]; st["spent"] = spent
         elif o["action"] == "hold" and o.get("stop"):
             if o.get("sell_close_on") == dt.date.today().isoformat():
                 continue                                       # 今日が手じまいの日：close の仕事で引成
             q = o["qty"] if api.mode == "dry" else min(o["qty"], held.get(o["code"], 0))
             if q <= 0:
                 log(f"  損切りを出さない（持っていない）：{o['code']}"); continue
-            r = api.send(SIDE_SELL, o["code"], q, "逆指値", trigger=o["stop"], note=f"損切り（{o['side']}）")
-            st["sent"][key] = r.get("OrderId") if r else None
+            place(api, st, key, SIDE_SELL, o["code"], q, "逆指値", trigger=o["stop"], note=f"損切り（{o['side']}）")
     st["spent"] = spent
 
 
-def job_gapdown(api, od, st):
+def job_gapdown(api, od, st, halt=None):
+    if halt:
+        log("  窓あけ下げ：停止中なので買わない"); return
     gd = od.get("gapdown")
     if not gd:
         log("  窓あけ下げ：対象期間ではない"); return
@@ -253,7 +279,9 @@ def job_gapdown(api, od, st):
             b = api.board(w["code"])
         except Exception as e:
             log(f"  気配の取得に失敗 {w['code']}：{e}"); continue
-        ask = b.get("AskPrice") or b.get("CurrentPrice")             # 寄り前の売り気配（要確認：特別気配の扱い）
+        # kabuステーションAPIは Bid/Ask の名前が一般と逆：BidPrice＝最良「売」気配、AskPrice＝最良「買」気配（公式資料の注記）。
+        # 2026-12-06：売り気配を見るので BidPrice に直した。寄り前の値（特別気配）が入るかは verify で確かめること
+        ask = b.get("BidPrice") or b.get("CurrentPrice")
         if ask and ask <= w["limit"]:
             hits.append((ask / w["prev_close"] - 1, w))
         time.sleep(0.12)                                             # APIの回数制限への配慮
@@ -264,13 +292,12 @@ def job_gapdown(api, od, st):
             continue
         w2 = dict(w, side="gapdown", price=w["limit"], est=w["prev_close"])
         bad = sane(w2, od["limits"])
-        if bad or w["limit"] > w["prev_close"] * (1 - gd["gap"]) + 0.5 or w["limit"] * w["qty"] > od["limits"]["max_order_yen"]:
+        if bad or w["limit"] > w["prev_close"] * (1 - gd["gap"]) + 0.5 or w["limit"] * w["qty"] > max_order(od["limits"], "gapdown"):
             log(f"  見送り（{bad or '指値か金額が条件の外'}）：{w['code']}"); continue
-        r = api.send(SIDE_BUY, w["code"], w["qty"], "寄指", price=w["limit"], note=f"窓あけ下げ（気配 {g * 100:+.1f}%）")
-        st["sent"][key] = r.get("OrderId") if r else None
+        place(api, st, key, SIDE_BUY, w["code"], w["qty"], "寄指", price=w["limit"], note=f"窓あけ下げ（気配 {g * 100:+.1f}%）")
 
 
-def job_after(api, od, st):
+def job_after(api, od, st, halt=None):
     """寄りで約定した買いに、損切りの逆指値を付ける（買値から計算）。"""
     if api.mode == "dry":
         log("  [練習] 約定した買いに損切りの逆指値を付ける（新高値−6%・IR/IPO/リバウンド/窓あけ下げ−10%）"); return
@@ -284,11 +311,10 @@ def job_after(api, od, st):
             continue
         px = p.get("Price"); qty = int(p.get("LeavesQty") or 0)
         if px and qty:
-            r = api.send(SIDE_SELL, code, qty, "逆指値", trigger=round(px * (1 - stop_pct[sd])), note=f"損切り（新規・{sd}）")
-            st["sent"][key] = r.get("OrderId") if r else None
+            place(api, st, key, SIDE_SELL, code, qty, "逆指値", trigger=round(px * (1 - stop_pct[sd])), note=f"損切り（新規・{sd}）")
 
 
-def job_watch(api, od, st):
+def job_watch(api, od, st, halt=None):
     """利確の値段に届いたら、損切りの注文を取り消して成行で売る。"""
     tps = {o["code"]: o for o in od["orders"] if o["action"] == "hold" and o.get("tp")}
     if api.mode == "dry":
@@ -301,30 +327,36 @@ def job_watch(api, od, st):
             except Exception:
                 continue
             if cur and cur >= o["tp"] and f"tp-{code}" not in st["sent"]:
-                oid = st["sent"].get(f"hold-{code}-stop")
-                if oid:
-                    api.cancel(oid)
-                q = min(o["qty"], held_qty(api).get(code, 0))
+                try:
+                    oid = st["sent"].get(f"hold-{code}-stop")
+                    if oid:
+                        api.cancel(oid); time.sleep(1)            # 取消が反映されてから売る
+                    q = min(o["qty"], held_qty(api).get(code, 0))
+                except Exception as e:  # noqa
+                    log(f"  ！利確の準備に失敗 {code}：{e}"); continue
                 if q <= 0:
                     continue
-                r = api.send(SIDE_SELL, code, q, "成行", note=f"利確（{o['tp']:,.0f}円に届いた）")
-                st["sent"][f"tp-{code}"] = r.get("OrderId") if r else None; save(st)
+                r = place(api, st, f"tp-{code}", SIDE_SELL, code, q, "成行", note=f"利確（{o['tp']:,.0f}円に届いた）")
+                if r is None and o.get("stop"):                  # 売れなかったら損切りを入れ直す（損切りなしで放置しない）
+                    place(api, st, f"hold-{code}-stop", SIDE_SELL, code, q, "逆指値", trigger=o["stop"], note="損切りの入れ直し")
             time.sleep(0.2)
         time.sleep(30)
 
 
-def job_close(api, od, st):
+def job_close(api, od, st, halt=None):
     today = dt.date.today().isoformat()
     for o in od["orders"]:
         if o["action"] == "hold" and o.get("sell_close_on") == today and f"close-{o['code']}" not in st["sent"]:
-            oid = st["sent"].get(f"hold-{o['code']}-stop")
-            if oid:
-                api.cancel(oid)
-            q = o["qty"] if api.mode == "dry" else min(o["qty"], held_qty(api).get(o["code"], 0))
+            try:
+                oid = st["sent"].get(f"hold-{o['code']}-stop")
+                if oid:
+                    api.cancel(oid); time.sleep(1)
+                q = o["qty"] if api.mode == "dry" else min(o["qty"], held_qty(api).get(o["code"], 0))
+            except Exception as e:  # noqa
+                log(f"  ！手じまいの準備に失敗 {o['code']}：{e}"); continue
             if q <= 0:
                 continue
-            r = api.send(SIDE_SELL, o["code"], q, "引成", note="時間で手じまい")
-            st["sent"][f"close-{o['code']}"] = r.get("OrderId") if r else None
+            place(api, st, f"close-{o['code']}", SIDE_SELL, o["code"], q, "引成", note="時間で手じまい")
 
 
 def main():
@@ -332,9 +364,11 @@ def main():
     ap.add_argument("--job", required=True, choices=["morning", "gapdown", "after", "watch", "close"])
     ap.add_argument("--mode", default="dry", choices=["dry", "verify", "live"])
     a = ap.parse_args()
-    why = halted()
+    # 2026-12-06：止めるのは新しい買いだけ。損切りの逆指値は「当日かぎり」で毎朝入れ直すので、以前のように全部止めると
+    # 停止した日は保有株に損切りが入っていなかった。停止中でも損切り・約定後の損切り・利確・時間の手じまいは出す
+    why = halted() if a.job in ("morning", "gapdown") else None
     if why:
-        log(f"停止中：{why}。新しい注文は出さない（出ている損切りの逆指値はそのまま）"); return
+        log(f"停止中：{why}。新しい買いは出さない（損切り・手じまいは出す）")
     od = load_orders()
     today = dt.date.today().isoformat()
     if od.get("for_date") != today:
@@ -344,7 +378,7 @@ def main():
     api = Kabus(a.mode); api.login()
     st = state()
     log(f"== {a.job}（{a.mode}）資金 {od['capital']:,.0f}円・注文 {len(od['orders'])}件")
-    {"morning": job_morning, "gapdown": job_gapdown, "after": job_after, "watch": job_watch, "close": job_close}[a.job](api, od, st)
+    {"morning": job_morning, "gapdown": job_gapdown, "after": job_after, "watch": job_watch, "close": job_close}[a.job](api, od, st, halt=why)
     save(st)
 
 

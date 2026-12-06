@@ -60,6 +60,21 @@ def sign(payload: dict) -> str | None:
     return hmac.new(key.encode(), body.encode(), hashlib.sha256).hexdigest()
 
 
+def _limits(eq):
+    """パソコン側の安全装置の上限。2026-12-06：以前は全手法で「資金の5%×1.5」だったため、IPO・IR・窓あけ（7%）、
+    リバウンド（9%）、権利取り前（20%）の注文がこれを超え、ページ・台帳では買ったことになるのに実際は注文が出ない食い違いがあった
+    （例：12/7のノースサンド 100株 約30万円 ＞ 上限22.5万円）。手法ごとに「1回の金額×1.5（100株に切り上げる分）×1.1（寄りで上がる分）」にする。"""
+    import forward_test2 as ft
+    by = {}
+    for s in SIDES:
+        if s == "kenri":   # 1306は1口単位で切り上げなし。月末月初（10%）と権利取り前（20%）の大きいほう
+            by[s] = int(max(eq * _unit(s), min(eq * ft.UNIT_TM, ft.CAP_PER)) * 1.1)
+        else:
+            by[s] = int(min(eq * _unit(s), ft.CAP_PER) * OVER * 1.1)
+    return dict(max_order_yen=int(min(eq * 0.05 * OVER, ft.CAP_PER * OVER)), max_order_yen_by_side=by,
+                max_day_buy_yen=int(eq), max_buy_orders=15, min_tv20=3e7)
+
+
 def _sell_date(r, df):
     """時間で手じまう日（その日の引けで売る）。"""
     import forward_test2 as ft
@@ -152,7 +167,7 @@ def run_auto(prices: dict, cands: dict, info: dict, data_date: str, out_dir: str
     nxt = str(np.busday_offset(np.datetime64(data_date), 1, roll="forward"))
     out = dict(made=pd.Timestamp.now(tz="Asia/Tokyo").strftime("%Y-%m-%d %H:%M"), data_date=data_date, for_date=nxt, rule_id=ft.RULE_ID,
                capital=eq, orders=orders, gapdown=gd,
-               limits=dict(max_order_yen=int(min(eq * 0.05 * OVER, ft.CAP_PER * OVER)), max_day_buy_yen=int(eq), max_buy_orders=15, min_tv20=3e7))
+               limits=_limits(eq))
     out["sig"] = sign(out)
     json.dump(out, open(ORDERS, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
     page(rows, todays, out, eq, data_date, led["start"], os.path.join(out_dir, "auto.html"), info)
