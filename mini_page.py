@@ -206,7 +206,7 @@ th{{font-size:12px;color:#6b6a65;font-weight:500;white-space:nowrap}}.none{{colo
 <div class="stat"><div class="k">1回の金額</div><div class="v">新高値 {eq * 0.04 / 1e4:,.1f}万円／IR・IPO・窓あけ {eq * 0.07 / 1e4:,.1f}万円／リバウンド {eq * 0.09 / 1e4:,.1f}万円</div></div>
 <div class="stat"><div class="k">決済済みの損益（勝率）</div><div class="v">{yen(cl)}（{win if win is not None else '—'}%）</div></div>
 <div class="stat"><div class="k">保有中の含み損益</div><div class="v">{yen(op)}</div></div></div>
-<p class="sub">2008年からの18年半の検証（100万円・単利・目安）：+625万円（1年平均 約34万円）・最大の落ち込み −23万円・負けた年2回（2010・2012年）。税引き後の複利なら100万円→約6,700万円。売り方は逆指値ありの形で計算したので、寄り付きだけの売り方では少し変わります。</p></div>
+<p class="sub">2008年からの18年半の検証（100万円・単利・目安）：+625万円（1年平均 約34万円）・最大の落ち込み −23万円・負けた年2回（2010・2012年）。税引き後の複利なら100万円→約6,700万円。売り方は逆指値ありの形で計算したので、寄り付きだけの売り方では少し変わります。<br>※検証の数字は、同じ過去のデータを見ながらルールを何度も調整して選んだ結果です（11/27〜28だけで8回変更）。実際の成績はこれより悪くなりやすいので、上の実際の記録と見比べて判断してください。</p></div>
 {g_card}
 {gd_txt}
 <div class="card"><h2>明日の寄りで売る（{len(sell)}件）</h2>{table(sell, hcols)}</div>

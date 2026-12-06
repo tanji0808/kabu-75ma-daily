@@ -24,6 +24,9 @@ LEDGER = "data/forward_auto.json"
 ORDERS = "data/auto_orders.json"
 SIDES = ("gapdown", "kenri", "rebound", "ipo", "newhigh", "ir")
 OVER = 1.5
+# パソコン側（bridge）を動かしているモード。ページの表示用（2026-12-06）。本番にしたら GitHub の Settings → Variables で AUTO_BRIDGE_MODE=live にする
+BRIDGE_MODE = os.environ.get("AUTO_BRIDGE_MODE", "verify")
+MODE_TXT = {"dry": "今は練習モード：注文は出さず記録だけ", "verify": "今は検証用環境：本物の注文は出ない", "live": "本番：実際に注文が出ます"}.get(BRIDGE_MODE, f"モード {BRIDGE_MODE}")
 NAME = {"newhigh": "新高値", "ipo": "IPO", "ir": "IRトレード", "rebound": "リバウンド", "gapdown": "窓あけ下げ", "kenri": "権利取り前"}
 
 
@@ -223,7 +226,7 @@ def page(rows, todays, out, eq, data_date, start, path, info=None):
             f'<div class="stat"><div class="k">18年の検証の目安（同じ日数）</div><div class="v">{yen(exp)}</div><div class="k">1年平均 約100万円から。数か月は上下するのが普通</div></div></div>'
             + (f'<div class="tw" style="margin-top:8px"><table><tr><th>手法</th><th>件数</th><th>決済済み</th><th>勝率</th><th>決済済みの損益</th><th>含み損益</th></tr>{srow}</table></div>' if stt else '<p class="none">まだ取引はありません（候補が出て、枠があれば記録されます）。</p>')
             + (f'<div class="tw" style="margin-top:8px"><table><tr><th>月</th><th>決済済みの損益</th></tr>{mrow}</table></div>' if mrow else "")
-            + '<p class="sub">ルールどおりに売買した場合の記録（台帳）です。今は検証用環境なので実際のお金は動いていません。本番を始めたら、実際の約定との差もここに出します。</p></div>')
+            + '<p class="sub">ルールどおりに売買した場合の記録（台帳）です。' + h.escape(MODE_TXT) + '。本番を始めたら、実際の約定との差もここに出します。</p></div>')
     gd = out.get("gapdown")
     gd_txt = (f"<p class='warn'>窓あけ下げの対象期間：明日8:50〜8:58に、プログラムが下の監視リスト{len(gd['watch'])}銘柄の気配を見て、"
               f"−5%以下の銘柄を下げの大きい順に{gd['max_n']}銘柄まで寄指で注文します。</p>") if gd else ""
@@ -239,13 +242,13 @@ th{{font-size:12px;color:#6b6a65;font-weight:500;white-space:nowrap}}.none{{colo
 </style></head><body><main>
 <a href="forward2.html" class="sub">← 個人の今日の売買</a>　<a href="mini.html" class="sub">🪙 ミニ株</a>　<a href="houjin.html" class="sub">🏢 法人</a>
 <h1>自動売買（三菱UFJ eスマート証券・kabuステーションAPI）</h1>
-<div class="sub">{h.escape(data_date)} 終値時点・{h.escape(out['made'])} 作成。{h.escape(out['for_date'])} の注文。記録開始 {h.escape(start)}。パソコン側のプログラムは data/auto_orders.json を読んで注文します（今は検証用環境：本物の注文は出ない）。</div>
+<div class="sub">{h.escape(data_date)} 終値時点・{h.escape(out['made'])} 作成。{h.escape(out['for_date'])} の注文。記録開始 {h.escape(start)}。パソコン側のプログラムは data/auto_orders.json を読んで注文します（{h.escape(MODE_TXT)}）。</div>
 <div class="card"><div class="stats">
 <div class="stat"><div class="k">資金（最初 {AUTO_CAPITAL / 1e4:,.0f}万円＋決済済みの損益）</div><div class="v">{eq / 1e4:,.1f}万円</div></div>
-<div class="stat"><div class="k">1回の注文の上限（安全装置）</div><div class="v">{man(out['limits']['max_order_yen'])}</div></div>
+<div class="stat"><div class="k">1回の注文の上限（安全装置・手法ごと）</div><div class="v">{" / ".join(f"{NAME[k]} {man(v)}" for k, v in (out['limits'].get('max_order_yen_by_side') or {}).items()) or man(out['limits']['max_order_yen'])}</div></div>
 <div class="stat"><div class="k">決済済みの損益</div><div class="v">{yen(cl)}</div></div>
 <div class="stat"><div class="k">保有中の含み損益</div><div class="v">{yen(op)}</div></div></div>
-<p class="sub">100株単位（100株に届かなくても1回の金額の1.5倍までなら100株）。手法は新高値・IR・IPO・リバウンド・窓あけ下げ・権利取り前。1回の金額は個人と同じ割合（新高値4%・IR／IPO／窓あけ下げ7%・リバウンド9%、信用は使わない）。空売りは慣れたら足す（75日線の買いは休止中）。<br>2008年からの18年半の検証（300万円・単利・目安）：+1,875万円（1年平均 約100万円・下げ切りの2516を含む）・最大の落ち込み −68万円・負けた年2回（2010・2012年）。税引き後の複利なら約1.6億円。100株単位の端数は入れていないので、実際は少し変わります。</p></div>
+<p class="sub">100株単位（100株に届かなくても1回の金額の1.5倍までなら100株）。手法は新高値・IR・IPO・リバウンド・窓あけ下げ・権利取り前。1回の金額は個人と同じ割合（新高値4%・IR／IPO／窓あけ下げ7%・リバウンド9%、信用は使わない）。空売りは慣れたら足す（75日線の買いは休止中）。<br>2008年からの18年半の検証（300万円・単利・目安）：+1,875万円（1年平均 約100万円・下げ切りの2516を含む）・最大の落ち込み −68万円・負けた年2回（2010・2012年）。税引き後の複利なら約1.6億円。100株単位の端数は入れていないので、実際は少し変わります。<br>※検証の数字は、同じ過去のデータを見ながらルールを何度も調整して選んだ結果です（11/27〜28だけで8回変更）。実際の成績はこれより悪くなりやすいので、上の実際の記録と見比べて判断してください。</p></div>
 {perf}
 {g_card}
 {gd_txt}

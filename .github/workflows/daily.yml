@@ -78,6 +78,7 @@ jobs:
           KABU_FORWARD2: "1"
           JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
           AUTO_SIGN_KEY: ${{ secrets.AUTO_SIGN_KEY }}
+          AUTO_BRIDGE_MODE: ${{ vars.AUTO_BRIDGE_MODE || 'verify' }}   # 自動売買ページの表示（dry / verify / live）
         run: python kabu_75ma_search.py
       - name: フォワードテストの記録を保存
         run: |
