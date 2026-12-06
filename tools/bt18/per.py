@@ -1,0 +1,5 @@
+exec(open('/home/claude/bt18/pool.py').read())
+r,t,y=pickle.load(open(D18+'base_personal.pkl','rb'))
+t['P']=pd.cut(t.exit.str[:4].astype(int),[2007,2013,2019,2026],labels=['08-13','14-19','20-26'])
+print((t.pivot_table(index='side',columns='P',values='net',aggfunc='sum',observed=False)/1e4).round().to_string())
+print((t.assign(y=t.exit.str[:4]).pivot_table(index='side',columns='y',values='net',aggfunc='sum')/1e4).round().fillna(0).astype(int).to_string())

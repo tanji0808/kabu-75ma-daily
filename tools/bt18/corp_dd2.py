@@ -1,0 +1,5 @@
+exec(open('/home/claude/bt18/corp_dd.py').read().split("R={}")[0])
+R=pickle.load(open('corp_dd.pkl','rb'))
+R['0.8+2516']=run('80%＋2516信用売り',lev=0.8,hedge='2516')
+R['1.0+g']=run('100%＋2516(2008〜仮)',hedge='g_proxy')
+pickle.dump(R,open('corp_dd.pkl','wb'))

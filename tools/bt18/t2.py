@@ -1,0 +1,7 @@
+exec(open('/home/claude/bt18/nh_ir.py').read())
+import time; t=time.time()
+I=ir(); I.to_pickle('ir.pkl'); print('IR',len(I),round(I.ret.mean()*100,2),round((I.ret>0).mean()*100),time.time()-t)
+print(I.groupby(I.signal.str[:4]).ret.agg(['size','mean']).round(3).T.to_string())
+t=time.time(); R=rb(); R.to_pickle('rb.pkl'); print('RB',len(R),round(R.ret.mean()*100,2),round((R.ret>0).mean()*100),time.time()-t)
+print(R.groupby(R.signal.str[:4]).ret.agg(['size','mean']).round(3).T.to_string())
+G,cnt=gd(); G.to_pickle('gd.pkl'); print('GD',len(G),G.groupby(G.signal.str[:4]).ret.agg(['size','mean']).round(3).T.to_string())

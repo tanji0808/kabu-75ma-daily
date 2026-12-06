@@ -1,0 +1,5 @@
+exec(open('/home/claude/bt18/nh_ir.py').read())
+import time; t=time.time()
+N=nh(); N.to_pickle('nh_full.pkl'); print('NH候補',len(N),time.time()-t)
+X=nh_trades(N); print('NH',len(X),round(X.ret.mean()*100,2)); print(X.groupby(X.signal.str[:4]).ret.agg(['size','mean']).round(3).T.to_string())
+R=rb(); R.to_pickle('rb.pkl'); print('RB',len(R),R.groupby(R.signal.str[:4]).ret.agg(['size','mean']).round(3).T.to_string())

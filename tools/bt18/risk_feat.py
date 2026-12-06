@@ -1,0 +1,27 @@
+import pandas as pd,numpy as np,pickle
+PX=pickle.load(open('/home/claude/jqp/prices.pkl','rb'))
+U=pd.read_csv('universe.csv',dtype=str).iloc[:,0].tolist()
+C=pd.DataFrame({c:PX[c].Close for c in U if c in PX}); C=C[C.index>='2008-01-01']
+r=C.pct_change(fill_method=None)
+F=pd.DataFrame(index=C.index)
+ma25=C.rolling(25).mean(); F['br25']=(C>ma25).sum(1)/C.notna().sum(1)
+adv=(r>0).sum(1); dec=(r<0).sum(1); F['adr25']=adv.rolling(25).sum()/dec.rolling(25).sum()
+hi=C.rolling(250,min_periods=200).max(); lo=C.rolling(250,min_periods=200).min()
+F['nh']=(C>=hi).sum(1); F['nl']=(C<=lo).sum(1)
+F['eqw20']=r.mean(1).rolling(20).sum()
+F['disp']=r.std(1).rolling(10).mean()
+tp=PX['1306'].Close; F['t5']=tp.pct_change(5); F['t20']=tp.pct_change(20); F['t60']=tp.pct_change(60); F['dev25']=tp/tp.rolling(25).mean()-1; F['dev200']=tp/tp.rolling(200).mean()-1
+F['rv10']=tp.pct_change().rolling(10).std()*np.sqrt(250)
+m=pd.read_csv('/home/claude/k18/data/macro.csv.gz',index_col=0,parse_dates=True).ffill()
+for c in ('spx','sox','nasdaq','usdjpy','oil'):
+    F[c+'5']=m[c].pct_change(5).reindex(F.index,method='ffill'); F[c+'20']=m[c].pct_change(20).reindex(F.index,method='ffill')
+F['vix']=m.vix.reindex(F.index,method='ffill'); F['vix5']=m.vix.diff(5).reindex(F.index,method='ffill')
+F['vixr']=(m.vix/m.vix.rolling(60).mean()).reindex(F.index,method='ffill')
+F['us10y20']=m.us10y.diff(20).reindex(F.index,method='ffill')
+F['spxdev']= (m.spx/m.spx.rolling(200).mean()-1).reindex(F.index,method='ffill')
+k=pd.read_pickle('mkt.pkl')
+for c in ('pcr','iv','short_ratio','mkt_mratio','mkt_long4','FrgnBal4'): F[c]=k[c].reindex(F.index,method='ffill')
+F['iv5']=F.iv.diff(5)
+mp=pd.read_csv('/home/claude/k18/backtest/margin_pl.csv.gz',index_col=0,parse_dates=True); print(mp.columns.tolist())
+F['mpl']=mp[mp.columns[-1]].reindex(F.index,method='ffill')
+F.to_pickle('risk_feat.pkl'); print(F.dropna().index.min(), F.shape); print(F.describe().T[['mean','min','max']].round(3))

@@ -1,0 +1,73 @@
+# 18年半の検証（全手法を組み合わせて資金を回すシミュレーション）
+
+web/backtest.html・個人／法人／ミニ株／自動売買ページの「18年半」の数字
+（個人1,000万円：単利 +9,810万円・最大の落ち込み −295万円（決済ベース）／−309万円（含み込み）・
+税引き後の複利 約7.86億円 など）を作った計算一式。2026-11-28〜12-03 に作業用の環境で使ったものを、
+ほぼそのまま入れている（ルールは変えていない。ファイル名は作業時のまま）。
+
+## 前提（パス）
+
+スクリプトは作業時の絶対パスを使っている。同じ場所に置くのがいちばん簡単：
+
+```
+/home/claude/bt18   … このフォルダ（tools/bt18）。中間ファイル（*.pkl）もここにできる
+/home/claude/jqp    … prep/ の前処理スクリプトと、その出力（bars_long.pkl・prices.pkl・extra.pkl）
+/home/claude/jqb    … J-Quants の一括データ（リリース jq-* からダウンロード）
+/home/claude/k18    … このリポジトリの複製。data/jq/ を2008年からの全履歴に置き換えたもの
+```
+
+例：`ln -s $PWD/tools/bt18 /home/claude/bt18`、`mkdir /home/claude/jqp && cp tools/bt18/prep/*.py /home/claude/jqp/`
+
+Python 3.11以上、pandas・numpy。メモリは 8GB 以上（nh_full.pkl・bars_long.pkl が大きい）。
+J-Quants のデータは個人利用のみ。データそのものはリポジトリに入れない。
+
+## データの準備（最初に1回）
+
+1. `python3 prep/jqb_dl.py` … リリース jq-*（プレミアムプラン時に一括取得したもの）を /home/claude/jqb に落とす（gh が必要）
+2. `git clone https://github.com/tanji0808/kabu-75ma-daily /home/claude/k18`
+3. `python3 /home/claude/jqp/build_panel.py` … 日足の一括データ → bars_long.pkl
+4. `python3 /home/claude/jqp/make_dict.py` … 銘柄ごとの株価（調整済み）prices.pkl・extra.pkl
+5. `python3 /home/claude/jqp/make_data.py` … k18/data/jq/ に2008年からの決算・信用残・TOPIX・空売り比率など
+6. `python3 /home/claude/jqp/adjust_data.py` … 決算の1株あたりの値と信用残の株数を、株価と同じ分割調整にそろえる
+7. k18 の backtest/*.csv.gz（newhigh_candidates_11y・nh_trail_freq・ir_events・margin_pl）は、
+   k18 の中でリポジトリのツール（newhigh_candidates.py・tools/ir_events.py・tools/margin_pl.py など）を動かして作ったもの。
+   ※ この手順は作業記録が残っておらず、引数は各ファイルの使い方の説明を参照（再現できない場合は相談）
+
+## 手法ごとの売買の記録（中間ファイル）
+
+/home/claude/bt18 で、この順に：
+
+```
+python3 t1.py        # ipo.pkl・kr.pkl・gd.pkl
+python3 t2.py        # ir.pkl・gd.pkl・rb.pkl
+python3 t3.py        # nh_full.pkl（新高値の候補・全部）・rb.pkl
+python3 hedge_idx.py # IX.pkl（指数。2516の保険・下げ切りの判定）
+python3 basket.py    # basket_hb.pkl（保険の比較用。基準の計算には不要）
+python3 rb2516.py    # rb2516.pkl
+```
+
+空売りの候補は、実行時に pool.py → methods.py・nh_ir.py の中で作る。
+
+## 基準の数字を出す
+
+```
+python3 ai3.py 0
+```
+
+出力の例（2026-12-01）：
+`今(sim4で再現)  単利  9810 落込  -295 含み  -309 負0 期1567/3240/5003 ... | 複利 7.86億 ... 含み%最悪-32 ... 平均-12.4`
+
+- 本体：ai3.py の sim4（資金の割り振り・手法ごとの上限・売買代金2%・信用1.3倍）
+  と ai2.py の ev()（2516の保険・金利2.8%・年ごとに税20.315%を引いて翌年の元手にする複利）。
+- 手法ごとの1回の金額・上限は ai2.py が読み込む comp_mtm.py → comp_cmp.py → … の先頭部分（useP・unP・CF['休む']）。
+- 日ごとの損益の内訳は `python3 basedump.py` → base_series.pkl。
+- 法人：corp_vs.py・corp18.py、余ったお金：idle25.py・idle1306.py、75日線（空いたお金）：ma75add.py。
+
+## ルールを変えて試すとき
+
+手法の出口（損切り・利確・期限）は、t1/t2/t3 が作る各 *.pkl の ret・exit に入っている
+（IPO は methods.py の ipo(stop, tp, hold)、窓あけ下げは methods.py の gd(gap_th, dev_th, tv_th, crash_n, win, tp, stop)、
+新高値は nh_ir.py の nh()・backtest/nh_trail_freq、IR は nh_ir.py の ir()、リバウンドは methods.py の rb()）。
+t1.py・t2.py が呼ぶときの引数（既定値かどうか）が、基準の数字を作ったときの設定。出口を変えたら、その手法の
+中間ファイルを作り直してから `python3 ai3.py 0` を動かす。本番のルール（forward_test2.py）とは別のコードなので、
+変えた数字が両方で同じになっているか確かめること。
