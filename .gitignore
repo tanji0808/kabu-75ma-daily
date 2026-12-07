@@ -1,2 +1,6 @@
 __pycache__/
 _site/
+
+# 18年検証の中間ファイル（J-Quantsのデータから作ったもの。個人利用のみ・リポジトリに入れない）
+tools/bt18/*.pkl
+tools/bt18/*.csv.gz
