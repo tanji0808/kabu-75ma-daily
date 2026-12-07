@@ -878,7 +878,7 @@ def g2516_state(df: pd.DataFrame | None = None) -> dict:
 
 
 def g_buy_card(g: dict | None, eq: float, free: float, sell_txt: str, note: str = "") -> str:
-    """現物だけの版（法人以外：ミニ株・自動売買）用の「下げ切りの2516」の欄。"""
+    """現物だけの版（法人以外：自動売買）用の「下げ切りの2516」の欄。"""
     g = g or {}
     if not g.get("close"):
         return '<div class="card"><h2>下げ切りの2516（グロース250ETF）</h2><p class="sub">2516の値段が取れませんでした。</p></div>'
@@ -1810,7 +1810,7 @@ main{{max-width:1100px;margin:0 auto;padding:16px}}h1{{font-size:18px;margin:4px
 th{{color:#6b6a65;font-weight:500;font-size:12px}}.none{{color:#6b6a65}}.warn{{background:#fff8ec;border:1px solid #f0d9b0;color:#b26b00;padding:8px 10px;border-radius:6px;font-size:12.5px}}
 .stats{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}}.stat{{background:#faf9f6;border:1px solid #efede7;border-radius:8px;padding:8px 10px}}
 .stat .k{{font-size:11px;color:#6b6a65}}.stat .v{{font-size:16px;font-weight:700}}a{{color:#1f4e79}}</style></head><body><main>{stale_html(data_date)}
-<a href="./" class="sub">← スクリーナーに戻る</a>　<a href="docs.html" class="sub">📘 まとめ資料（PDF）</a>　<a href="houjin.html" class="sub">🏢 法人の売買</a>　<a href="mini.html" class="sub">🪙 ミニ株の売買</a>　<a href="auto.html" class="sub">🤖 自動売買</a>
+<a href="./" class="sub">← スクリーナーに戻る</a>　<a href="docs.html" class="sub">📘 まとめ資料（PDF）</a>　<a href="houjin.html" class="sub">🏢 法人の売買</a>　<a href="auto.html" class="sub">🤖 自動売買</a>
 <h1>今日の売買（個人・信用1.3倍：新高値・IPO・IR・リバウンド・窓あけ下げ・権利取り前・月末月初・空売り・2516の保険＋別枠の年末の反発／75日線は空いたお金で任意）</h1>
 <div class="card"><div class="stats">
 <div class="stat"><div class="k">今の資金（最初 {CAPITAL / 1e4:,.0f}万円＋決済済みの損益）</div><div class="v">{info.get('equity', CAPITAL) / 1e4:,.1f}万円</div></div>
@@ -2191,11 +2191,6 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
         corp_page.run_corp(allp, {"ir": irs, "ipo": ipos, "newhigh": nhs, "rebound": rbs, "kenri": krs, "yearend": yes}, info, data_date, out_dir)
     except Exception as e:
         print(f"  法人ページの作成に失敗（{e}）")
-    try:                                                   # ミニ株版のページ（注文は寄り付きだけ：逆指値なし・空売りなし）
-        import mini_page
-        mini_page.run_mini(allp, {"buy": buys, "newhigh": nhs, "ipo": ipos, "ir": irs, "rebound": rbs, "gapdown": gds, "kenri": krs}, info, data_date, out_dir)
-    except Exception as e:
-        print(f"  ミニ株ページの作成に失敗（{e}）")
     try:                                                   # 自動売買版（eスマート証券・kabuステーションAPI）の注文ファイルとページ
         import auto_page
         auto_page.run_auto(allp, {"newhigh": nhs, "ipo": ipos, "ir": irs, "rebound": rbs, "gapdown": gds, "kenri": krs}, info, data_date, out_dir)

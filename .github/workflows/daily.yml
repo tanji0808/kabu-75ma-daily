@@ -87,7 +87,7 @@ jobs:
         run: python kabu_75ma_search.py
       - name: フォワードテストの記録を保存
         run: |
-          git add data/forward.json data/forward2.json data/forward_corp.json data/forward_mini.json data/forward_auto.json data/auto_orders.json data/jq data/jpx 2>/dev/null || true
+          git add data/forward.json data/forward2.json data/forward_corp.json data/forward_auto.json data/auto_orders.json data/jq data/jpx 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "フォワードテストの記録を更新 $(TZ=Asia/Tokyo date +%Y-%m-%d)"
             # 2026-12-05：同時に動いた別の実行と、同じデータのファイル（圧縮ファイル）がぶつかると失敗してページが作られなかった（12/4）。
