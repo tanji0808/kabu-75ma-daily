@@ -29,9 +29,19 @@ J-Quants のデータは個人利用のみ。データそのものはリポジ�
 4. `python3 /home/claude/jqp/make_dict.py` … 銘柄ごとの株価（調整済み）prices.pkl・extra.pkl
 5. `python3 /home/claude/jqp/make_data.py` … k18/data/jq/ に2008年からの決算・信用残・TOPIX・空売り比率など
 6. `python3 /home/claude/jqp/adjust_data.py` … 決算の1株あたりの値と信用残の株数を、株価と同じ分割調整にそろえる
-7. k18 の backtest/*.csv.gz（newhigh_candidates_11y・nh_trail_freq・ir_events・margin_pl）は、
-   k18 の中でリポジトリのツール（newhigh_candidates.py・tools/ir_events.py・tools/margin_pl.py など）を動かして作ったもの。
-   ※ この手順は作業記録が残っておらず、引数は各ファイルの使い方の説明を参照（再現できない場合は相談）
+7. `python3 /home/claude/jqp/step7.py newhigh`・`ir`・`margin`、そのあと `trail`
+   … k18 の backtest/*.csv.gz（newhigh_candidates_11y・ir_events・margin_pl・nh_trail_freq）を2008年から作る。
+   リポジトリのツールを、yfinance・JPXの代わりに prices.pkl と universe.csv で動かす（IRの「2016-12-01より前は捨てる」も外す）。
+   **注意**：先に `mv /home/claude/k18/data/jq/splits.csv.gz /home/claude/k18/data/jq/splits.csv.gz.repo_only` をする。
+   リポジトリの splits.py（2026-12-03）が、adjust_data.py で調整済みの決算・信用残をもう一度分割で割ってしまうため。
+8. 中間ファイルは t1/t2/t3 が /home/claude/k18 に書くので、bt18 から見えるようにつなぐ：
+   `cd /home/claude/bt18; for f in ipo gd kr rb nh_full; do ln -sf /home/claude/k18/$f.pkl $f.pkl; done`
+   ほかに mkt.py・val.py・shorts.py・features.py・exits_gen.py・exits_gen2.py を一度ずつ動かす（ai3.py の読み込みの連鎖で使う）。
+   IX.pkl は hedge_idx.py の先頭3行（指数の終値の表）だけで作れる（k18 に置く）。
+
+2026-12-07 に、この手順で作り直して `python3 ai3.py 0` が 単利 9730・複利 7.64億（元の 9810・7.86億とほぼ同じ）になった。
+v20→v21 の比較は `python3 v21cmp.py`（単利 9730→9916・複利 7.64→8.63億・負けた年 2→1・落込 −298→−319）、
+新高値・IRの条件を、条件を決めた時に無かった2008〜2016年で確かめるのは `python3 nhir_half.py`。
 
 ## 手法ごとの売買の記録（中間ファイル）
 
