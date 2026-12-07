@@ -1,0 +1,46 @@
+{
+ "note": "実際に約定した取引（ルールの記録 forward2.json などとは別）。open＝サイトの合図で買って今持っているもの（75日線などの手持ちは manual_positions.json）。closed＝売った取引。売ったら exit（売値）と exit_date を入れる。",
+ "updated": "2026-12-07",
+ "open": [
+  {
+   "account": "個人",
+   "code": "446A",
+   "name": "ノースサンド",
+   "side": "ipo",
+   "kind": "現物",
+   "shares": 200,
+   "entry": 3100,
+   "entry_date": "2026-12-07",
+   "signal_date": "2026-12-04",
+   "note": "IPOセカンダリーの合図（12/4）で12/7の寄りに買った"
+  }
+ ],
+ "closed": [
+  {
+   "account": "個人",
+   "code": "558A",
+   "name": "ＳＱＵＥＥＺＥ",
+   "rule": "IPO",
+   "kind": "現物",
+   "shares": 100,
+   "entry": 7020,
+   "entry_date": "2026-11-27",
+   "exit": null,
+   "exit_date": null,
+   "note": "売値・売った日を教えてください"
+  },
+  {
+   "account": "個人",
+   "code": "1802",
+   "name": "大林組",
+   "rule": "75日線",
+   "kind": "現物",
+   "shares": 2000,
+   "entry": 3105,
+   "entry_date": "2026-11-10",
+   "exit": null,
+   "exit_date": null,
+   "note": "12/7の保有一覧に無い。売値・売った日を教えてください"
+  }
+ ]
+}
