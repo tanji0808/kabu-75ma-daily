@@ -82,6 +82,16 @@ def run_jissai(prices: dict, manual: list[dict], data_date: str, out_dir: str) -
         r["now_txt"] = "—" if r.get("now") is None else f'{r["now"]:,.1f}円（{r.get("data_date", "")}）'
     closed = A.get("closed", [])
     for c_ in closed:
+        if not c_.get("exit") and c_.get("exit_at") == "open" and c_.get("exit_date"):   # 「寄りで売った」：その日の始値を売値の目安にする
+            df = prices.get(c_["code"])
+            if df is None or df.index[-1] < pd.Timestamp(c_["exit_date"]):
+                try:
+                    df = ft.yf_df(c_["code"])
+                except Exception:  # noqa
+                    df = None
+            if df is not None and pd.Timestamp(c_["exit_date"]) in df.index:
+                c_["exit"] = round(float(df.loc[pd.Timestamp(c_["exit_date"]), "Open"]), 1)
+                c_["exit_est"] = True
         if c_.get("exit"):
             c_["pnl"] = (float(c_["exit"]) - float(c_["entry"])) * c_["shares"] - (float(c_["exit"]) + float(c_["entry"])) * c_["shares"] * COST / 2
             c_["ret"] = (float(c_["exit"]) / float(c_["entry"]) - 1) * 100
@@ -114,7 +124,7 @@ def run_jissai(prices: dict, manual: list[dict], data_date: str, out_dir: str) -
         crs = "".join(
             f'<tr><td>{link(c_)}<div class="k">{h.escape(c_.get("kind", ""))}・{h.escape(c_.get("rule", ""))}</div></td>'
             f'<td>{c_["shares"]:,}株<div class="k">買値 {float(c_["entry"]):,.1f}円（{h.escape(c_["entry_date"])}）</div></td>'
-            + (f'<td>{float(c_["exit"]):,.1f}円（{h.escape(str(c_.get("exit_date") or ""))}）</td><td style="color:{col(c_["pnl"])}"><b>{man(c_["pnl"])}</b>・{c_["ret"]:+.1f}%</td>'
+            + (f'<td>{float(c_["exit"]):,.1f}円（{h.escape(str(c_.get("exit_date") or ""))}{"・寄りの値段" if c_.get("exit_est") else ""}）</td><td style="color:{col(c_["pnl"])}"><b>{man(c_["pnl"])}</b>・{c_["ret"]:+.1f}%</td>'
                if c_.get("exit") else '<td colspan="2" style="color:#b06000">売値の入力待ち</td>') + '</tr>'
             for c_ in cl)
         body += f'''<div class="card"><h2>{acc}</h2>
