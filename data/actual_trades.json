@@ -41,19 +41,6 @@
    "exit": null,
    "exit_date": null,
    "note": "売値・売った日を教えてください"
-  },
-  {
-   "account": "個人",
-   "code": "1802",
-   "name": "大林組",
-   "rule": "75日線",
-   "kind": "現物",
-   "shares": 2000,
-   "entry": 3105,
-   "entry_date": "2026-11-10",
-   "exit": null,
-   "exit_date": null,
-   "note": "12/7の保有一覧に無い。売値・売った日を教えてください"
   }
  ]
 }
