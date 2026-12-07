@@ -18,6 +18,19 @@
  "closed": [
   {
    "account": "個人",
+   "code": "3231",
+   "name": "野村不動産HD",
+   "rule": "75日線",
+   "kind": "信用買い（制度・半年）",
+   "shares": 2000,
+   "entry": 903.99,
+   "entry_date": "2026-11-19",
+   "exit": null,
+   "exit_date": "2026-12-07",
+   "note": "−1σ割れ（12/4の終値）で損切り。売値を教えてください"
+  },
+  {
+   "account": "個人",
    "code": "558A",
    "name": "ＳＱＵＥＥＺＥ",
    "rule": "IPO",
