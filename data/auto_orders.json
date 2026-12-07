@@ -1,27 +1,35 @@
 {
- "made": "2026-12-05 11:50",
- "data_date": "2026-12-04",
- "for_date": "2026-12-07",
- "rule_id": "combo_v20",
+ "made": "2026-12-07 17:10",
+ "data_date": "2026-12-07",
+ "for_date": "2026-12-08",
+ "rule_id": "combo_v21",
  "capital": 3000000,
  "orders": [
   {
-   "action": "buy",
-   "kind": "寄成",
+   "action": "hold",
    "code": "446A",
    "qty": 100,
-   "est": 3035.0,
-   "tv20": 5897498990.0,
    "side": "ipo",
-   "note": "寄りで成行。約定したら損切りの逆指値を入れる"
+   "entry": 3100.0,
+   "stop": 2635.0,
+   "tp": 4030.0,
+   "sell_close_on": "2027-05-21"
   }
  ],
  "gapdown": null,
  "limits": {
   "max_order_yen": 225000,
+  "max_order_yen_by_side": {
+   "gapdown": 346500,
+   "kenri": 660000,
+   "rebound": 445500,
+   "ipo": 346500,
+   "newhigh": 198000,
+   "ir": 346500
+  },
   "max_day_buy_yen": 3000000,
   "max_buy_orders": 15,
   "min_tv20": 30000000.0
  },
- "sig": "f873ee627ac2e7903ae360cfa24652619a0a901faa01903f38aaa4556ca00d17"
+ "sig": "a0f9ff5e22c81089f0dc3b92af6ae2cf8a3be48ec932dc0bfb65d02a4ac5e767"
 }
