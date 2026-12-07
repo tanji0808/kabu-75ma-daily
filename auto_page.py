@@ -39,7 +39,7 @@ def _shares(want, px, side):
     if not px:
         return 0
     if side == "kenri":
-        return int(want // px)                                          # ETF（1306）は1口から
+        return int(want // px // 10 * 10)                               # ETF（1306）。2026-12-07：売買単位（10口）に合わせて切り下げ（端数があると注文が通らない）
     sh = int(want // px // 100 * 100)
     if not sh and px * 100 <= want * OVER:
         sh = 100
@@ -167,7 +167,9 @@ def run_auto(prices: dict, cands: dict, info: dict, data_date: str, out_dir: str
         gd = dict(active=True, max_n=ft.MAX_N["gapdown"], unit=unit_, gap=ft.GD_GAP, tp=ft.GD_TP, stop=ft.GD_STOP,
                   watch=[dict(code=w["code"], name=w.get("name", ""), prev_close=w["close"], limit=round(w["close"] * (1 - ft.GD_GAP), 1), tv20=w.get("tv20"),
                               qty=_shares(unit_, w["close"] * (1 - ft.GD_GAP), "gapdown")) for w in gi.get("tomorrow") or []])
-    nxt = str(np.busday_offset(np.datetime64(data_date), 1, roll="forward"))
+    # 2026-12-06：祝日・年末年始を飛ばす（以前は土日だけ飛ばしていたので、祝日の翌日はパソコン側が「日付が違う」で何もしなかった）
+    _nx = ft.jp_bdays((pd.Timestamp(data_date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"), (pd.Timestamp(data_date) + pd.Timedelta(days=15)).strftime("%Y-%m-%d"))
+    nxt = _nx[0] if _nx else str(np.busday_offset(np.datetime64(data_date), 1, roll="forward"))
     out = dict(made=pd.Timestamp.now(tz="Asia/Tokyo").strftime("%Y-%m-%d %H:%M"), data_date=data_date, for_date=nxt, rule_id=ft.RULE_ID,
                capital=eq, orders=orders, gapdown=gd,
                limits=_limits(eq))

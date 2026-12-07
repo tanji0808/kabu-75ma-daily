@@ -24,7 +24,7 @@
   - 売りは、実際に持っている株数までしか出さない（verify / live）
   - 1回の注文の上限金額（auto_orders.json の limits.max_order_yen）を超える注文は出さない
   - 1日の買いの合計が資金を超える注文は出さない
-  - 注文ファイルの日付（for_date）が今日でなければ何もしない
+  - 注文ファイルの日付（for_date）が今日でなければ新しい買いはしない（1週間以内の古いファイルなら、損切り・利確・手じまいだけ出す）
   - 環境変数 KABUS_STOP=1・このフォルダの STOP ファイル・GitHub の data/auto_halt.txt が stop のどれかなら、新しい買いを出さない
     （GitHubに届かず確かめられない時も買わない）。損切り・利確・時間の手じまいは止めない
 
@@ -372,8 +372,18 @@ def main():
         log(f"停止中：{why}。新しい買いは出さない（損切り・手じまいは出す）")
     od = load_orders()
     today = dt.date.today().isoformat()
-    if od.get("for_date") != today:
-        log(f"注文ファイルの日付が今日ではない（{od.get('for_date')}）。何もしない"); return
+    fd = str(od.get("for_date") or "")
+    if fd != today:
+        # 2026-12-07：夕方の自動更新が失敗して注文ファイルが古いままの日も、持っている株の損切り（当日かぎり）・利確・手じまいは出す。
+        # 新しい買いだけ出さない。ただし未来の日付や、1週間より古いファイルは使わない
+        try:
+            age = (dt.date.fromisoformat(today) - dt.date.fromisoformat(fd)).days
+        except ValueError:
+            age = -1
+        if not (0 < age <= 7):
+            log(f"注文ファイルの日付が使えない（{fd}）。何もしない"); return
+        why = why or f"注文ファイルが古い（{fd}の分。夕方の自動更新が失敗した可能性）"
+        log(f"注意：{why}。新しい買いは出さない（損切り・利確・手じまいは出す）")
     if not verify_sig(od, a.mode):
         return
     api = Kabus(a.mode); api.login()
