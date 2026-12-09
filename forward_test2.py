@@ -2063,6 +2063,7 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
     except Exception:  # noqa
         pass
     info.update(n225_dev=n2, n225_date=n2d, tpx20=t20_)
+    print(f"  相場：日経平均の200日線からの離れ {n2}（{n2d}）・TOPIXの20日 {t20_}・直近5日の新高値ブレイク {info.get('rb_brk5')}件・今日のTOPIX {info.get('rb_t1')}")
     rb_stop = RB_N225_RULE and n2 is not None and t20_ is not None and n2 < 0 and t20_ > -0.03
     for x in rbs:
         if rb_stop:
@@ -2204,4 +2205,4 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
     print(f"フォワードテスト2: 今日の買い候補 {len(buys)}件・新高値 {len(nhs)}件・IPO {len(ipos)}件・IR {len(irs)}件・リバウンド {len(rbs)}件・権利取り {len(krs)}件・年末の反発 {len(yes)}件（予定 {len(ye_plan)}件）・窓あけ下げ {len(gds)}件（急落の朝の数 {info.get("gd", {}).get("counts")}）・空売り候補 {len(shorts)}件・台帳 {len(ledger['signals'])}件")
     for lab, xs in (("75日線", buys), ("新高値", nhs), ("IPO", ipos), ("IR", irs), ("リバウンド", rbs), ("権利取り", krs), ("年末の反発", ye_plan), ("窓あけ下げ", gds), ("空売り", shorts)):
         for x in xs:   # 候補の中身をログにも残す（ページを見られない時の確認用）
-            print("  候補", lab, {kk: x.get(kk) for kk in ("code", "name", "signal", "close", "score", "slot", "shares", "yen", "amount", "lot") if kk in x})
+            print("  候補", lab, {kk: x.get(kk) for kk in ("code", "name", "signal", "close", "score", "slot", "why", "shares", "yen", "amount", "lot") if kk in x})
