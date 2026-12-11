@@ -386,7 +386,12 @@ def main():
         log(f"注意：{why}。新しい買いは出さない（損切り・利確・手じまいは出す）")
     if not verify_sig(od, a.mode):
         return
-    api = Kabus(a.mode); api.login()
+    api = Kabus(a.mode)
+    try:
+        api.login()
+    except Exception as e:                                              # 2026-12-11：kabuステーションが起動していない朝も記録に残す
+        log(f"!! {a.job}（{a.mode}）kabuステーションにつながらない（起動・ログインしていない？）：{e}")
+        raise SystemExit(1)
     st = state()
     log(f"== {a.job}（{a.mode}）資金 {od['capital']:,.0f}円・注文 {len(od['orders'])}件")
     {"morning": job_morning, "gapdown": job_gapdown, "after": job_after, "watch": job_watch, "close": job_close}[a.job](api, od, st, halt=why)
