@@ -175,12 +175,82 @@ def run_auto(prices: dict, cands: dict, info: dict, data_date: str, out_dir: str
                limits=_limits(eq))
     out["sig"] = sign(out)
     json.dump(out, open(ORDERS, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
-    page(rows, todays, out, eq, data_date, led["start"], os.path.join(out_dir, "auto.html"), info)
+    banner = login_banner(out)
+    page(rows, todays, out, eq, data_date, led["start"], os.path.join(out_dir, "auto.html"), info, banner)
     print(f"自動売買版：明日の買い {sum(1 for o in orders if o['action'] == 'buy')}件・保有 {sum(1 for o in orders if o['action'] == 'hold')}件・"
-          f"窓あけ下げ {'対象期間' if gd else 'なし'}・台帳 {len(led['signals'])}件")
+          f"窓あけ下げ {'対象期間' if gd else 'なし'}・台帳 {len(led['signals'])}件・PCでログイン {'必要' if banner else '不要'}")
+    return banner
 
 
-def page(rows, todays, out, eq, data_date, start, path, info=None):
+LOGIN_BUYS = int(os.environ.get("AUTO_LOGIN_BUYS", "3"))   # 2026-12-11：明日の買いがこの件数以上ならPCでのログインをすすめる
+
+
+def login_banner(out) -> str:
+    """2026-12-11：kabuステーションはパスキー必須で自動ログインできない。ふだんはスマホで手動（auto.html の注文メモ）、
+    窓あけ下げの対象期間や買いが多い日だけ、朝にPCでログインしてプログラムに任せる。その日だけ目立つお知らせを出す。"""
+    nb = sum(1 for o in out["orders"] if o["action"] == "buy")
+    gd = out.get("gapdown")
+    why = []
+    if gd:
+        why.append(f"窓あけ下げの対象期間（監視 {len(gd['watch'])}銘柄・8:50〜8:58に気配を見て寄指）")
+    if nb >= LOGIN_BUYS:
+        why.append(f"買い注文が{nb}件")
+    if not why:
+        return ""
+    return (f'<div style="background:#c0392b;color:#fff;border-radius:10px;padding:12px 14px;margin:10px 0;font-size:15px;line-height:1.6">'
+            f'<b>🔑 {h.escape(out["for_date"])} の朝はPCでkabuステーションにログインしてください（8:20まで）</b><br>'
+            f'理由：{h.escape("・".join(why))}。手で注文するのは大変なので、プログラムに任せる日です。'
+            f'ログインできない時は <a href="auto.html" style="color:#fff">自動売買のページ</a> の「スマホで注文する時のメモ」のとおりに入れてください。</div>')
+
+
+def manual_memo(out, names) -> str:
+    """2026-12-11：スマホで手で注文する時のメモ（プログラムと同じ注文を、その順番で）。"""
+    import forward_test2 as ft
+    stop_r = {"newhigh": ft.NH_STOP, "ipo": ft.IPO_STOP, "ir": ft.IR_STOP, "rebound": ft.RB_STOP, "gapdown": ft.GD_STOP}
+    tp_r = {"ipo": ft.IPO_TP}
+    nm = lambda c: f"{c} {names.get(c, '')}".strip()
+    li = []
+    gd = out.get("gapdown")
+    for o in out["orders"]:
+        if o["action"] != "buy":
+            continue
+        sr = stop_r.get(o["side"])
+        after = ""
+        if sr:
+            base = o.get("price") or o.get("est") or 0
+            after = f"。約定したら、すぐに損切りの逆指値（売り・当日）＝買値×{1 - sr:.2f}（目安 {base * (1 - sr):,.0f}円）"
+            if tp_r.get(o["side"]):
+                after += f"、利確の指値＝買値×{1 + tp_r[o['side']]:.2f}（目安 {base * (1 + tp_r[o['side']]):,.0f}円）"
+        if o["kind"] == "寄成":
+            how = "成行・執行条件「寄付」（8:59までに）"
+        elif o["kind"] == "指値":
+            how = f"指値 {o['price']:,.0f}円・当日かぎり"
+        elif o["kind"] == "引成":
+            how = f"成行・執行条件「引け」（{o.get('date') or ''} の15:25まで）"
+        else:
+            how = o["kind"]
+        li.append(f"<li><b>買い</b> {h.escape(nm(o['code']))}　{o['qty']:,}株　{h.escape(how)}{h.escape(after)}</li>")
+    if gd:
+        li.append(f"<li><b>窓あけ下げ</b>：8:50ごろに下の監視リストの気配を見て、前日終値から−{gd['gap'] * 100:.0f}%以下で始まりそうな銘柄を、"
+                  f"下げの大きい順に{gd['max_n']}銘柄まで、表の値段で<b>寄指</b>（指値・執行条件「寄付」）。約定したら損切りの逆指値＝買値×{1 - gd['stop']:.2f}、次の日の引けで売る。"
+                  + "".join(f"<br>　{h.escape(w['code'] + ' ' + str(w.get('name', '')))}：{w['limit']:,.0f}円以下なら {w['qty']:,}株" for w in gd["watch"][:40]) + "</li>")
+    for o in out["orders"]:
+        if o["action"] != "hold":
+            continue
+        t = f"<li><b>保有</b> {h.escape(nm(o['code']))}　{o['qty']:,}株："
+        t += f"損切りの逆指値 {o['stop']:,.0f}円（売り・当日かぎり・毎朝入れ直す）" if o.get("stop") else "損切りの逆指値なし"
+        if o.get("tp"):
+            t += f"／利確の指値 {o['tp']:,.0f}円（逆指値と同時に入らない時は、逆指値を優先）"
+        if o.get("sell_close_on"):
+            t += f"／{h.escape(str(o['sell_close_on']))} は引けで成行売り"
+        li.append(t + "</li>")
+    body = f"<ol style='padding-left:20px;margin:6px 0'>{''.join(li)}</ol>" if li else '<p class="none">明日の注文はありません</p>'
+    return (f'<div class="card" style="border:2px solid #2e7d32"><h2>📱 スマホで注文する時のメモ（{h.escape(out["for_date"])}・PCでログインしない日）</h2>{body}'
+            f'<p class="sub">プログラムが出すのと同じ注文です。値段は前日の終値からの目安なので、約定した値段で計算し直してください。'
+            f'同じ株に逆指値と利確の指値を両方入れられない時は、逆指値（損切り）を優先し、利確の値段に届いたら手で売ります。</p></div>')
+
+
+def page(rows, todays, out, eq, data_date, start, path, info=None, banner=""):
     import forward_test2 as ft
     info = info or {}
     yen = lambda v: f"{v / 1e4:+,.1f}万円"
@@ -251,6 +321,8 @@ th{{font-size:12px;color:#6b6a65;font-weight:500;white-space:nowrap}}.none{{colo
 <div class="stat"><div class="k">決済済みの損益</div><div class="v">{yen(cl)}</div></div>
 <div class="stat"><div class="k">保有中の含み損益</div><div class="v">{yen(op)}</div></div></div>
 <p class="sub">100株単位（100株に届かなくても1回の金額の1.5倍までなら100株）。手法は新高値・IR・IPO・リバウンド・窓あけ下げ・権利取り前。1回の金額は個人と同じ割合（新高値4%・IR／IPO／窓あけ下げ7%・リバウンド9%、信用は使わない）。空売りは慣れたら足す（75日線の買いは休止中）。<br>2008年からの18年半の検証（300万円・単利・目安）：+1,875万円（1年平均 約100万円・下げ切りの2516を含む）・最大の落ち込み −68万円・負けた年2回（2010・2012年）。税引き後の複利なら約1.6億円。100株単位の端数は入れていないので、実際は少し変わります。<br>※検証の数字は、同じ過去のデータを見ながらルールを何度も調整して選んだ結果です（11/27〜28だけで8回変更）。実際の成績はこれより悪くなりやすいので、上の実際の記録と見比べて判断してください。</p></div>
+{banner}
+{manual_memo(out, names)}
 {perf}
 {g_card}
 {gd_txt}

@@ -2194,7 +2194,12 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
         print(f"  法人ページの作成に失敗（{e}）")
     try:                                                   # 自動売買版（eスマート証券・kabuステーションAPI）の注文ファイルとページ
         import auto_page
-        auto_page.run_auto(allp, {"newhigh": nhs, "ipo": ipos, "ir": irs, "rebound": rbs, "gapdown": gds, "kenri": krs}, info, data_date, out_dir)
+        _bn = auto_page.run_auto(allp, {"newhigh": nhs, "ipo": ipos, "ir": irs, "rebound": rbs, "gapdown": gds, "kenri": krs}, info, data_date, out_dir)
+        if _bn:                                            # 2026-12-11：PCでログインする日は、個人の今日の売買のページの一番上にもお知らせを出す
+            _fp = os.path.join(out_dir, "forward2.html")
+            if os.path.exists(_fp):
+                _t = open(_fp, encoding="utf-8").read()
+                open(_fp, "w", encoding="utf-8").write(_t.replace("<body><main>", "<body><main>" + _bn, 1))
     except Exception as e:
         print(f"  自動売買版の作成に失敗（{e}）")
     try:                                                   # 2026-12-07：実際の取引のページ（実際に約定した値段だけで計算・ルールの記録とは別）
