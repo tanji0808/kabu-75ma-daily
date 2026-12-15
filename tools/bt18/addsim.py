@@ -13,6 +13,10 @@ src=src.replace(old,"""            if cnt.get(r.side,0)>=mx[r.side] or (r.code i
 """)
 IDLE=0.0
 exec(src)
+_ns={}; exec(open('/home/claude/bt18/methods.py').read(),_ns)   # 今のルール（v21）にそろえる：IPO −15%/+30%・窓あけ下げ 利確なし/−15%
+def _patch(base,new):
+    k=['code','signal']; return base.drop(columns=['ret','exit']).merge(new[k+['ret','exit']],on=k,how='left')
+S['IPO']=_patch(S['IPO'],_ns['ipo'](stop=0.15,tp=0.30)); S['GD']=_patch(S['GD'],_ns['gd'](tp=None,stop=0.15)[0])
 ADDS=pickle.load(open('/home/claude/pre/adds.pkl','rb'))
 def run(nm, keys, idle=0.0):
     global IDLE, useP, unP, S
@@ -29,6 +33,6 @@ V={'0':None,
    '4':('新高値・IPO・IR +10%で増す',[('新高値','up10'),('IPO','up10'),('IR','up10')],0.0),
    '5':('リバウンド −5%で増す（ナンピン）',[('RB','dn5')],0.0),
    '6':('新高値 +10%・余り50%以上の時だけ',[('新高値','up10')],0.50)}
-if MODE=='0': ev('今（買い増しなし）')
+if MODE=='0': ev('今（v21・買い増しなし）')
 else:
     nm,keys,idle=V[MODE]; run(nm,keys,idle)
