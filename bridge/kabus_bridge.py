@@ -360,13 +360,48 @@ def job_close(api, od, st, halt=None):
             place(api, st, f"close-{o['code']}", SIDE_SELL, o["code"], q, "引成", note="時間で手じまい")
 
 
+def job_test(api):
+    """2026-12-15：注文を出すところの確かめ（verify 専用）。1306 を10口、今の値段の約8割の指値（約定しない値段）で買い注文を出し、
+    注文の一覧で確かめてから取り消す。本番（live）では動かない。"""
+    if api.mode != "verify":
+        log("  テストの注文は verify（検証用）でしか出さない"); return
+    b = api.board("1306") or {}
+    ref = b.get("CurrentPrice") or b.get("PreviousClose") or 3000
+    px = int(ref * 0.8 // 10 * 10)
+    log(f"  テスト：1306 の今の値段 {ref}・指値 {px}円 で10口の買いを出して、すぐ取り消す")
+    r = api.send(SIDE_BUY, "1306", 10, "指値", price=px, note="テストの注文")
+    oid = (r or {}).get("OrderId")
+    if not oid:
+        log(f"  ！テストの注文が通らなかった：{r}"); return
+    time.sleep(2)
+    try:
+        hit = [o for o in (api.orders() or []) if o.get("ID") == oid]
+        log(f"  注文の一覧で確認：{'見つかった（状態 ' + str(hit[0].get('State')) + '）' if hit else '見つからない'}")
+    except Exception as e:  # noqa
+        log(f"  ！注文の一覧が取れなかった：{e}")
+    try:
+        log(f"  取消 → {api.cancel(oid)}")
+    except Exception as e:  # noqa
+        log(f"  ！取消に失敗：{e}（kabuステーションの画面で手で取り消してください）")
+    log("  テスト終わり")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--job", required=True, choices=["morning", "gapdown", "after", "watch", "close"])
+    ap.add_argument("--job", required=True, choices=["morning", "gapdown", "after", "watch", "close", "test"])
     ap.add_argument("--mode", default="dry", choices=["dry", "verify", "live"])
     a = ap.parse_args()
     # 2026-12-06：止めるのは新しい買いだけ。損切りの逆指値は「当日かぎり」で毎朝入れ直すので、以前のように全部止めると
     # 停止した日は保有株に損切りが入っていなかった。停止中でも損切り・約定後の損切り・利確・時間の手じまいは出す
+    if a.job == "test":                                              # 2026-12-15：注文を出すところの確かめ（verify 専用）
+        api = Kabus(a.mode)
+        if a.mode != "verify":
+            log("テストの注文は --mode verify のときだけ"); return
+        try:
+            api.login()
+        except Exception as e:  # noqa
+            log(f"!! test（verify）kabuステーションにつながらない（起動・ログインしていない？）：{e}"); raise SystemExit(1)
+        log("== test（verify）"); job_test(api); return
     why = halted() if a.job in ("morning", "gapdown") else None
     if why:
         log(f"停止中：{why}。新しい買いは出さない（損切り・手じまいは出す）")
