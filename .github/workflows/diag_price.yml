@@ -1,0 +1,26 @@
+name: 株価の取り元を比べる（調査）
+
+on:
+  workflow_dispatch:
+    inputs:
+      codes:
+        description: "銘柄コード（カンマ区切り）"
+        default: "6324"
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python tools/diag_price.py
+        env:
+          CODES: ${{ inputs.codes }}
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
