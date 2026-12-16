@@ -217,6 +217,19 @@ def download_prices(codes: list[str], period: str = "1y") -> dict[str, pd.DataFr
             except KeyError:
                 pass
         time.sleep(1)
+    # 2026-12-17：出来高0の「仮の行」を使わない。夜中（2〜5時ごろ）の実行で、yfinance が前の営業日（12/16）の行を
+    # 「前の日の終値のまま・出来高0」で返し、ハーモニック・ドライブ（本当は 5,413円のストップ高）が 4,713円・出来高0 になって
+    # ページが古い値で上書きされた。最後の行の出来高が0なら、その行は確定していないものとして外す
+    ph = 0
+    for c, df in list(result.items()):
+        n0 = len(df)
+        while len(df) and float(df["Volume"].iloc[-1] or 0) == 0:
+            df = df.iloc[:-1]
+        if len(df) < n0:
+            result[c] = df
+            ph += 1
+    if ph:
+        print(f"  最後の行の出来高が0（確定していない仮の値）だったので外しました：{ph}銘柄")
     try:                                    # 2026-12-05：yfinance が株式分割を反映していない株価を直す（しまむら）
         import splits
         fx = splits.fix_prices(result)
@@ -595,7 +608,12 @@ def main() -> None:
                 ohlcv.append([m["コード"], m["銘柄名"], "プライム", m["業種"], b.iloc[0].strftime("%Y-%m-%d"),
                               round(b["Open"], 1), round(b["High"], 1), round(b["Low"], 1), round(b["Close"], 1), int(b["Volume"])])
 
-    data_date = max(df.index[-1] for df in prices.values()).strftime("%Y-%m-%d")
+    # 2026-12-17：いちばん多くの銘柄がそろっている最後の日を、このデータの日付にする（一部の銘柄だけ新しい日があっても引っぱられない）
+    from collections import Counter as _C
+    _last = _C(df.index[-1].strftime("%Y-%m-%d") for df in prices.values() if len(df))
+    data_date = max([d for d, n in _last.items() if n >= 0.5 * len(prices)] or list(_last) or [""])
+    with open(os.path.join(out_dir, "data_date.txt"), "w") as _f:   # 古いデータでページを上書きしないための目印（daily.yml で比べる）
+        _f.write(data_date)
     fund = load_fund()
     ranks = fund_ranks(master, prices, fund)
     from collections import Counter

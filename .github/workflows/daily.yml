@@ -25,6 +25,8 @@ jobs:
   search:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      skip: ${{ steps.guard.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -85,9 +87,25 @@ jobs:
           AUTO_SIGN_KEY: ${{ secrets.AUTO_SIGN_KEY }}
           AUTO_BRIDGE_MODE: ${{ vars.AUTO_BRIDGE_MODE || 'verify' }}   # 自動売買ページの表示（dry / verify / live）
         run: python kabu_75ma_search.py
-      - name: フォワードテストの記録を保存
+      - name: 古いデータで上書きしないか確かめる
+        id: guard
         run: |
-          git add data/forward.json data/forward2.json data/forward_corp.json data/forward_auto.json data/auto_orders.json data/jq data/jpx 2>/dev/null || true
+          # 2026-12-17：夜中に遅れて動いた実行が、yfinance の仮の値（前の日の終値のまま・出来高0）で、ページと記録（自動売買の注文ファイルも）を
+          # 古い日付のデータで上書きした。今回のデータの日付が、前に保存した日付より古ければ、記録の保存とページの更新をしない
+          NEW=$(cat _site/data_date.txt 2>/dev/null || echo "")
+          OLD=$(cat data/last_data_date.txt 2>/dev/null || echo "")
+          echo "今回のデータ: $NEW ／ 前に保存したデータ: $OLD"
+          if [ -z "$NEW" ] || { [ -n "$OLD" ] && [[ "$NEW" < "$OLD" ]]; }; then
+            echo "::warning::今回のデータ（$NEW）が前に保存したもの（$OLD）より古いので、記録の保存とページの更新をしません"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            git checkout -- data/forward.json data/forward2.json data/forward_corp.json data/forward_auto.json data/auto_orders.json 2>/dev/null || true
+          else
+            echo "$NEW" > data/last_data_date.txt
+          fi
+      - name: フォワードテストの記録を保存
+        if: steps.guard.outputs.skip != '1'
+        run: |
+          git add data/forward.json data/forward2.json data/forward_corp.json data/forward_auto.json data/auto_orders.json data/last_data_date.txt data/jq data/jpx 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "フォワードテストの記録を更新 $(TZ=Asia/Tokyo date +%Y-%m-%d)"
             # 2026-12-05：同時に動いた別の実行と、同じデータのファイル（圧縮ファイル）がぶつかると失敗してページが作られなかった（12/4）。
@@ -101,17 +119,20 @@ jobs:
             [ $ok = 1 ] || echo "::warning::記録を5回とも保存できませんでした。ページは作ります（次の実行でもう一度記録します）"
           fi
       - name: 画面を用意
+        if: steps.guard.outputs.skip != '1'
         run: |
           cp web/index.html web/manifest.json web/*.png _site/
           cp web/backtest.html web/backtest75.html _site/
           cp web/docs.html _site/ && cp -r web/pdf _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
+        if: steps.guard.outputs.skip != '1'
         with:
           path: _site
 
   deploy:
     needs: search
+    if: needs.search.outputs.skip != '1'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
