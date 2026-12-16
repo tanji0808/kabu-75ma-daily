@@ -1209,7 +1209,7 @@ def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[di
             rel20 = (c[L] / c[L - 20] - 1 - (t[L] / t[L - 20] - 1)) * 100 if t is not None else None
             tpx20 = (t[L] / t[L - 20] - 1) * 100 if t is not None else None
             eg = f.get("eg")
-            pts = [("20日でTOPIXより8%以上強い", rel20 is not None and rel20 >= 8), ("半年高値から45%以上下落", drop >= 45),
+            pts = [("20日でTOPIXより8%以上強い", rel20 is not None and rel20 >= 8), ("半年の高値から安値まで45%以上下げた", drop >= 45),
                    ("決算から10日以内", dsince is not None and dsince <= 10), ("TOPIXが20日で3%以上下落", tpx20 is not None and tpx20 <= -3),
                    ("直近の増益率が−30%以下", eg is not None and eg <= -0.3)]
             score = sum(ok for _, ok in pts)

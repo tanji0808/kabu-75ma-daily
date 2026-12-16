@@ -505,7 +505,7 @@ function relWeak(s,n){
 const MA_OPTS=[5,10,25,50,75,200];
 const CONDS=[
   {g:'本の手法',id:'ma75',label:'下落後に75日線を下から突き抜けそう',desc:'3ヶ月〜半年下落が続いたあと、75日線の直下まで戻した／上抜けた直後',
-    p:{dd:{t:'sel',o:[60,90,120],v:60,pre:'下落期間',post:'営業日'},ap:{t:'num',v:5,pre:'75日線の',post:'％下から',step:0.5,min:0},cw:{t:'num',v:5,pre:'上抜け',post:'日以内',min:1,max:20},dr:{t:'num',v:15,pre:'半年高値から',post:'％以上下落',step:1,min:0}},
+    p:{dd:{t:'sel',o:[60,90,120],v:60,pre:'下落期間',post:'営業日'},ap:{t:'num',v:5,pre:'75日線の',post:'％下から',step:0.5,min:0},cw:{t:'num',v:5,pre:'上抜け',post:'日以内',min:1,max:20},dr:{t:'num',v:15,pre:'半年の高値から安値まで',post:'％以上下げた',step:1,min:0}},
     test:(s,p)=>ma75Break(s,p)!=null,
     tag:p=>`下落${p.dd}日→75日線ブレイク（-${p.ap}%〜上抜け${p.cw}日以内）`},
   {g:'本の手法',id:'bfilt',label:'買いの絞り込み（25日線上向き＋出来高増）',desc:'75日線を上抜けた日（まだ下なら当日）に、25日線が上向きで出来高が増えている。バックテストで成績が良くなった条件',
@@ -516,7 +516,7 @@ const CONDS=[
     p:{x:{t:'num',v:500000,post:'株以上',step:10000,min:0}},
     test:(s,p)=>{const I=ind(s);return I.v[I.L]>=p.x;},tag:p=>`出来高 ${Number(p.x).toLocaleString('ja-JP')}株以上`},
   {g:'空売り（本の手法の逆）',id:'ma75d',label:'上昇後に75日線を上から割り込みそう',desc:'3ヶ月〜半年上昇が続いたあと、75日線の直上まで下げた／下抜けた直後',
-    p:{du:{t:'sel',o:[60,90,120],v:60,pre:'上昇期間',post:'営業日'},ap:{t:'num',v:5,pre:'75日線の',post:'％上から',step:0.5,min:0},cw:{t:'num',v:5,pre:'下抜け',post:'日以内',min:1,max:20},ur:{t:'num',v:15,pre:'半年安値から',post:'％以上上昇',step:1,min:0}},
+    p:{du:{t:'sel',o:[60,90,120],v:60,pre:'上昇期間',post:'営業日'},ap:{t:'num',v:5,pre:'75日線の',post:'％上から',step:0.5,min:0},cw:{t:'num',v:5,pre:'下抜け',post:'日以内',min:1,max:20},ur:{t:'num',v:15,pre:'半年の安値から高値まで',post:'％以上上げた',step:1,min:0}},
     test:(s,p)=>ma75Down(s,p)!=null,
     tag:p=>`上昇${p.du}日→75日線割れ（+${p.ap}%〜下抜け${p.cw}日以内）`},
   {g:'空売り（本の手法の逆）',id:'pod',label:'パーフェクトオーダー（下降）',desc:'5日線 < 25日線 < 75日線 の順に並んでいる',p:{},

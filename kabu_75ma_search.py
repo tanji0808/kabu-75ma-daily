@@ -309,7 +309,10 @@ def screen(df: pd.DataFrame) -> dict | None:
         "5日騰落(%)": round((c.iloc[L] / c.iloc[L - RISING_DAYS] - 1) * 100, 2),
         "75日線の3ヶ月下落(%)": round(-ma_decline / (1 + ma_decline) * 100, 2),
         "75日線より下の日の割合(%)": round(below_ratio * 100, 1),
-        "半年高値からの下落(%)": round(-drop * 100, 1),
+        # 2026-12-16：名前を直した。中身は「半年の高値から安値までの下げ幅」（今の値段ではない）。ハーモニック・ドライブで
+        # 今日ストップ高なのに「半年高値から −60.6%」と出て、今の値段が高値から6割下と読めてしまった。今の値段の位置は別の列に出す
+        "半年の高値→安値の下げ幅(%)": round(-drop * 100, 1),
+        "半年高値から今(%)": round((float(c.iloc[L]) / hi - 1) * 100, 1),
         "出来高": int(vol),
         "判定日の出来高倍率": round(float(vol_x), 2),
         "日付": df.index[L].strftime("%Y-%m-%d"),
@@ -481,7 +484,7 @@ def build_page(rows: list[dict], prices: dict, data_date: str, checked: int, pat
   <div class="sub">{h.escape(str(r['業種']))}</div>
   {_svg_chart(prices[r['コード']])}
   <div class="kv"><div><b>{r['株価']:,.1f}</b><i>株価</i></div><div><b>{gap:+.2f}%</b><i>75日線との差</i></div>
-  <div><b>{r['半年高値からの下落(%)']:.1f}%</b><i>半年高値から</i></div><div><b>{r['出来高']:,}</b><i>出来高</i></div></div>
+  <div><b>{r['半年の高値→安値の下げ幅(%)']:.1f}%</b><i>半年の高値→安値</i></div><div><b>{r['半年高値から今(%)']:.1f}%</b><i>半年高値から今</i></div><div><b>{r['出来高']:,}</b><i>出来高</i></div></div>
 </a>
 <a class="ylink" href="{h.escape(r['Yahoo!ファイナンス'])}" target="_blank" rel="noopener">Yahoo!ファイナンスで見る ↗</a></div>""")
     body = "\n".join(cards) if cards else '<p class="none">今日は条件に合う銘柄がありませんでした。</p>'
@@ -635,7 +638,7 @@ def main() -> None:
         pd.set_option("display.width", 200)
         print(f"\n=== 75日線ブレイク候補: {len(res)} 銘柄（{data_date} 終値時点） ===")
         print(res[["状態", "コード", "銘柄名", "株価", "75日線", "75日線との差(%)",
-                   "半年高値からの下落(%)", "出来高"]].to_string(index=False))
+                   "半年の高値→安値の下げ幅(%)", "半年高値から今(%)", "出来高"]].to_string(index=False))
         print(f"\n保存しました: {out1} / {out2}")
     print(f"結果ページ: {page}")
     if os.environ.get("KABU_OPEN") == "1":   # ダブルクリック起動のときは結果ページを開く
