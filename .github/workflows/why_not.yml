@@ -1,0 +1,26 @@
+name: 候補に入らない理由を調べる（調査）
+
+on:
+  workflow_dispatch:
+    inputs:
+      codes:
+        description: "銘柄コード（カンマ区切り）"
+        default: "6841"
+
+jobs:
+  why:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python tools/why_not.py
+        env:
+          CODES: ${{ inputs.codes }}
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
