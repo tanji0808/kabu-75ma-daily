@@ -1,5 +1,5 @@
 {
- "made": "2026-12-18 22:33",
+ "made": "2026-12-19 08:31",
  "data_date": "2026-12-18",
  "for_date": "2026-12-21",
  "rule_id": "combo_v21",
@@ -31,5 +31,5 @@
   "max_buy_orders": 15,
   "min_tv20": 30000000.0
  },
- "sig": "874ca7931c3b4d0c5e3476228f4a3804c4712c5b4c5b53276ffe50cdf858503a"
+ "sig": "eee1238de309841e9893dcd533c7f4a2f2068d70de0103d72e9de203a7a34bbb"
 }
