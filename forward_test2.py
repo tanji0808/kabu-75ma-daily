@@ -72,6 +72,7 @@ def liq_cap(code: str) -> float:
     tv = float((df["Close"].iloc[-20:] * df["Volume"].iloc[-20:]).mean())
     return tv * LIQ_MAX if tv > 0 else float("inf")
 COST = 0.002           # 往復の売買コスト（値段のずれ・手数料）
+SLOW_DAYS = 15         # 2026-12-18：75日線の持ち株（手動）は、買ってから15営業日たっても②（利益確保ライン）に上がらなければ翌朝の寄りで売る（tools/bt18 ma75slow_*.py）
 W_SHORT = [0.5, 1, 1.5, 2, 2]
 # 資金の分け方（2026-11-23 採用）：現物の3つ（75日線の買い・新高値・IPO）は1つの枠（今の資金）を共有して早い者勝ち。
 # 1回の金額（資金＝今の資金×LEVERAGE）：新高値＝4%／IR・IPO・窓あけ下げ＝7%／リバウンド＝9%／75日線の買い＝休止。空売りは信用の建玉で別枠
@@ -942,6 +943,7 @@ def manual_card_html(items: list[dict], who: str = "") -> str:
             f'{mrows}'
             '<p class="sub">75日線のルール（引き上げ式ロスカット・終値で判断）：① 最初は−1σ（毎日動く）。② 終値が「利益確保ライン」（買値＋（買値−合図の日の−1σ））以上になったら、ロスカットをそこへ上げる。'
             '③ その後、終値が+1σより上で終わった日は、ロスカットをその日の+1σまで引き上げる（下げない）。<b>終値がロスカットを割ったら、翌朝の寄りで売り（成行）</b>。逆指値は使わない。'
+            '<b>買ってから15営業日たっても②に上がっていなければ、翌朝の寄りで売る（ダラダラ切り・2026-12-18から。18年の検証で、そのあと持っても平均+0.05%）</b>。②以上のものは伸び続けるので切らない。'
             '利確の指値はなし（ロスカットを引き上げて利益を守る）。最長120営業日。信用は制度信用の期日（6か月）より前に手じまう。<b>売ったら教えてください</b>（ここから消します）。</p></div>')
 
 
@@ -1020,6 +1022,11 @@ def manual_positions(prices: dict) -> list[dict]:
                     break
                 if c[j] >= buy + width:
                     lock = stop = buy + width
+                elif j - e >= SLOW_DAYS and not skip and not p.get("no_slow_cut"):
+                    # 2026-12-18：15営業日たっても②に上がらない「ダラダラ」は切る（tools/bt18 ma75slow_*.py：このあと持っても平均+0.05%。
+                    # 切っても1回の損益は同じで、お金が平均9.7→8.8日で空く。②以上のものは伸び続けるので切らない）
+                    exit_j, why = j, f"{SLOW_DAYS}営業日たっても②に届かず（ダラダラ）"
+                    break
             else:
                 if c[j] < stop and not skip:
                     exit_j, why = j, ("利益確保ライン割れ" if stop == lock else "+1σ引き上げライン割れ")
@@ -1036,8 +1043,10 @@ def manual_positions(prices: dict) -> list[dict]:
             r.update(status="売り", stage="売りの合図", stop=None,
                      order=f"{dates[exit_j]}の終値で{why}。次の寄りで{sw}（成行）")
         elif stop is None:
-            r.update(status="保有", stage="① 損切りライン（−1σ）", stop=float(d1[L]),
-                     order=f"終値が {d1[L]:,.0f}円（−1σ・毎日動く）を割ったら翌朝の寄りで{sw}。終値が {buy + width:,.0f}円 以上になったら②へ")
+            left = SLOW_DAYS - (L - e)
+            slow = "" if p.get("no_slow_cut") else (f"あと{left}営業日（{str(np.busday_offset(np.datetime64(dates[e]), SLOW_DAYS, roll='forward', holidays=['2026-12-31','2027-01-01','2027-01-02','2027-01-03','2027-01-11']))}ごろ）の終値でまだ②に届いていなければ翌朝の寄りで{sw}（ダラダラ切り）" if left > 0 else "")
+            r.update(status="保有", stage="① 損切りライン（−1σ）", stop=float(d1[L]), slow_left=left,
+                     order=f"終値が {d1[L]:,.0f}円（−1σ・毎日動く）を割ったら翌朝の寄りで{sw}。終値が {buy + width:,.0f}円 以上になったら②へ。" + slow)
         elif stop == lock:
             r.update(status="保有", stage="② 利益確保ライン", stop=float(stop),
                      order=f"終値が {stop:,.0f}円を割ったら翌朝の寄りで{sw}。終値が+1σ（今日 {u1[L]:,.0f}円）より上なら③へ")
