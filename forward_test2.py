@@ -2205,6 +2205,7 @@ def run(master: pd.DataFrame, prices: dict, ranks: dict, out_dir: str) -> None:
     json.dump(ledger, open(LEDGER, "w", encoding="utf-8"), ensure_ascii=False, indent=1,
               default=lambda o: o.item() if hasattr(o, "item") else str(o))
     rows = evaluate(ledger, allp)
+    print("  台帳の取引：" + " / ".join(f'{r.get("code")} {r.get("name", "")} {r.get("status", "")} {r.get("exit_date") or ""} {r.get("ret") if r.get("ret") is None else round(float(r["ret"]), 1)}%' for r in rows if r.get("entry_date")))
     data_date = max(df.index[-1] for df in prices.values()).strftime("%Y-%m-%d")
     info["ye_plan"] = ye_plan
     try:                                                   # 2026-12-03：毎日のデータ点検（結果はページの下の方に出す）
