@@ -529,7 +529,9 @@ footer{{max-width:760px;margin:0 auto;padding:8px 16px 30px;font-size:11px;color
 絞り込み：抜けた日（突破目前は当日）に25日線が上向き・出来高が20日平均の{FILTER_VOL_X}倍以上<br>
 チャート（約6ヶ月）：<span class="lg2" style="background:#1d1d1b"></span>終値<span class="lg2" style="background:#2a8a4a"></span>25日線<span class="lg2" style="background:#7a4fbf"></span>75日線<span class="lg2" style="background:#d9534f"></span>+2σ<span class="lg2" style="background:#f0a35e"></span>+1σ<span class="lg2" style="background:#5fa8d8"></span>−1σ<span class="lg2" style="background:#2f6fc4"></span>−2σ（ボリンジャー25日）<br>
 右上の「F」はファンダメンタルランク（10点満点）。カードをタップすると、同じ見方の大きいチャートとPER・PBRなどが開きます。<a href="index.html" style="color:#1f4e79">スクリーナーに戻る</a>　<a href="forward.html" style="color:#1f4e79;font-weight:700">今日の売買（採用ルール）</a></div></header>
-<div class="wrap"><a href="forward.html" style="grid-column:1/-1;display:block;background:#1f4e79;color:#fff;border-radius:10px;padding:12px 14px;text-decoration:none;font-size:13.5px">▶ 採用ルール（急騰除外・ランク6以上・引き上げ式ロスカット）で「明日買う銘柄」と「持っている銘柄のロスカット」は <b>今日の売買</b> ページへ</a>{body}</div>
+<div class="wrap"><div style="grid-column:1/-1;background:#fde8e8;border:2px solid #e05050;border-radius:10px;padding:10px 14px;font-size:13px;line-height:1.6"><b>⚠ この一覧だけで買わない（2026-12-19・18年の検証）</b>：ここの「本日突破」を75日線のルールで売買すると、1回平均 +0.11%（2014〜2019年はマイナス）でほぼもうからない。
+割高なもの（PBR2倍以上 −0.06%・割高点数1以上 −0.15%）や、値動きが大きいもの（買値と−1σの差が10%以上 −0.18%）はマイナス。
+<b>PBR1.07倍未満・配当2.3%以上・業種比PER0.95倍未満の3つがそろうものだけ +0.76%</b>（＝「今日の売買」の「空いたお金で回す75日線の候補」）。買うならそちらから。</div><a href="forward.html" style="grid-column:1/-1;display:block;background:#1f4e79;color:#fff;border-radius:10px;padding:12px 14px;text-decoration:none;font-size:13.5px">▶ 採用ルール（急騰除外・ランク6以上・引き上げ式ロスカット）で「明日買う銘柄」と「持っている銘柄のロスカット」は <b>今日の売買</b> ページへ</a>{body}</div>
 <footer>機械的に条件で拾った候補で、売買のおすすめではありません。最終判断はチャートを見てご自身で行ってください。データ：Yahoo Finance（yfinance）／東証上場銘柄一覧</footer>
 </body></html>"""
     with open(path, "w", encoding="utf-8") as f:
