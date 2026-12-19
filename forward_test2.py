@@ -1305,6 +1305,23 @@ def candidates(master: pd.DataFrame, prices: dict, ranks: dict) -> tuple[list[di
         print(f"  75日線の候補（空いたお金・任意）: {len(info['ma75'])}件 " + " / ".join(f"{x['code']} {x['name']} 終値{x['close']:,.1f} −1σ{x['d1']:,.1f} PBR{x['pbr']} 配当{x['dy']}% 業種比PER{x['per_rel']}" for x in info["ma75"][:15]))
     except Exception as e:
         print(f"  75日線の候補の判定に失敗（{e}）"); info["ma75"] = []
+    try:                                                    # 2026-12-19：ブレイク候補は割安の3つ（PBR<1.07・配当2.3%以上・業種比PER<0.95）がそろうものだけ出す
+        import kabu_75ma_search as k_                       # （18年：ブレイク候補全部 1回+0.11%、3つそろうもの +0.76%。tools/bt18 brk_an.py）
+        bk = []
+        for code, df in prices.items():
+            r_ = k_.screen(df) if df is not None and len(df) else None
+            if not r_:
+                continue
+            vv = val.get(code) or {}
+            pbr, dy, pr = vv.get("pbr"), vv.get("dy"), vv.get("per_rel")
+            ok3 = pbr is not None and pbr < 1.07 and dy is not None and dy >= 2.3 and pr is not None and pr < 0.95
+            bk.append(dict(code=code, name=names.get(code, code), status=r_["状態"], close=r_["株価"], ma=r_["75日線"], pbr=pbr, dy=dy, pr=pr, ok3=ok3))
+        g = [x for x in bk if x["ok3"]]
+        info["brk3"] = g
+        print(f"  75日線ブレイク候補（割安3つそろう）: {len(g)}件／ブレイク候補 全部 {len(bk)}件 " + " / ".join(
+            f"{x['code']} {x['name']} {x['status']} 終値{x['close']:,.1f} 75日線{x['ma']:,.1f} PBR{x['pbr']:.2f} 配当{x['dy']:.2f}% 業種比PER{x['pr']:.2f}" for x in g))
+    except Exception as e:
+        print(f"  ブレイク候補（割安3つ）の判定に失敗（{e}）")
     return buys, shorts, nhs, info
 
 
