@@ -110,7 +110,7 @@ def run_jissai(prices: dict, manual: list[dict], data_date: str, out_dir: str) -
     ylog = []                                               # 2026-12-19：毎日の最新に「今年いくら儲けているか（確定＋含み）」を出す
     for acc in ("個人", "法人"):
         op = [r for r in rows if r.get("account", "個人") == acc]
-        cl = [c_ for c_ in closed if c_.get("account", "個人") == acc and str(c_.get("exit_date") or "")[:4] == yr and c_.get("exit")]
+        cl = [c_ for c_ in closed if c_.get("account", "個人") == acc and c_.get("exit") and (str(c_.get("exit_date") or "")[:4] == yr or not str(c_.get("exit_date") or "")[:4].isdigit())]   # 「12/7より前」のように年のない日付は今年に入れる
         ylog.append((acc, sum(c_.get("pnl") or 0 for c_ in cl), sum(r.get("pnl") or 0 for r in op), len(cl), len(op)))
     ytot = (sum(x[1] for x in ylog), sum(x[2] for x in ylog))
     ycard = ('<div class="card" style="border:2px solid #1a7a3a"><h2 style="margin-top:0">' + yr + '年の損益（確定＋含み）</h2><div class="stats">'
