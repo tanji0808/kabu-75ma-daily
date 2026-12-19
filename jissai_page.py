@@ -106,6 +106,20 @@ def run_jissai(prices: dict, manual: list[dict], data_date: str, out_dir: str) -
         return "#b03030" if (v or 0) < 0 else "#1a7a3a"
 
     body = ""
+    yr = (data_date or "")[:4]
+    ylog = []                                               # 2026-12-19：毎日の最新に「今年いくら儲けているか（確定＋含み）」を出す
+    for acc in ("個人", "法人"):
+        op = [r for r in rows if r.get("account", "個人") == acc]
+        cl = [c_ for c_ in closed if c_.get("account", "個人") == acc and str(c_.get("exit_date") or "")[:4] == yr and c_.get("exit")]
+        ylog.append((acc, sum(c_.get("pnl") or 0 for c_ in cl), sum(r.get("pnl") or 0 for r in op), len(cl), len(op)))
+    ytot = (sum(x[1] for x in ylog), sum(x[2] for x in ylog))
+    ycard = ('<div class="card" style="border:2px solid #1a7a3a"><h2 style="margin-top:0">' + yr + '年の損益（確定＋含み）</h2><div class="stats">'
+             + "".join(f'<div class="stat"><div class="k">{a}：確定 {man(r_)}（{n1}件）・含み {man(u_)}（{n2}銘柄）</div><div class="v" style="color:{col(r_ + u_)}">{man(r_ + u_)}</div></div>'
+                       for a, r_, u_, n1, n2 in ylog)
+             + f'<div class="stat" style="border-color:#1a7a3a"><div class="k">合計：確定 {man(ytot[0])}・含み {man(ytot[1])}</div><div class="v" style="color:{col(sum(ytot))}">{man(sum(ytot))}</div></div></div>'
+             '<p class="sub">確定は今年売った取引（手数料0.2%を引いた目安）、含みは今持っている株の終値での損益。</p></div>')
+    print(f"  今年の損益（{yr}年・{data_date}終値）：" + "／".join(f"{a} 確定 {r_:+,.0f}円（{n1}件）・含み {u_:+,.0f}円（{n2}銘柄）・計 {r_ + u_:+,.0f}円" for a, r_, u_, n1, n2 in ylog)
+          + f"／合計 確定 {ytot[0]:+,.0f}円・含み {ytot[1]:+,.0f}円・計 {sum(ytot):+,.0f}円")
     for acc in ("個人", "法人"):
         op = [r for r in rows if r.get("account", "個人") == acc]
         cl = [c_ for c_ in closed if c_.get("account", "個人") == acc]
@@ -144,7 +158,7 @@ table{{border-collapse:collapse;width:100%;font-size:13px}}th,td{{border-bottom:
 <h1>📒 実際の取引</h1>
 <p class="sub">{h.escape(data_date)} 終値時点。実際に約定した値段だけで計算しています（ルールの成績＝「今日の売買」の記録とは別）。サイトの合図で買った株は、今のルールの出口を<b>実際の買値</b>で計算して表示します。
 75日線などの手持ちは「今日の売買」の「自分で買って持っている株」と同じ判定です。買った・売ったら教えてください（data/actual_trades.json に入れます）。</p>
-{body}</main></body></html>'''
+{ycard}{body}</main></body></html>'''
     with open(os.path.join(out_dir, "jissai.html"), "w", encoding="utf-8") as f:
         f.write(html_)
     print(f"  実際の取引のページ：持ち株 {len(rows)}・売った取引 {len(closed)}")
