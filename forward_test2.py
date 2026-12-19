@@ -1398,6 +1398,7 @@ def evaluate(ledger: dict, prices: dict) -> list[dict]:
             a = {"o": df["Open"].to_numpy(float), "h": df["High"].to_numpy(float), "l": df["Low"].to_numpy(float),
                  "c": df["Close"].to_numpy(float), "pivot": np.full(len(df), np.nan), "dates": dates}
             st_, tp_ = (NH_STOP, NH_TP) if s["side"] == "newhigh" else (IPO_STOP, IPO_TP)
+            st_, tp_ = s.get("stop_rule", st_), s.get("tp_rule", tp_)   # 2026-12-19：合図の時のルールで固定したもの（ルール変更前に損切りに届いた取引）
             kw = dict(arm=NH_ARM, armlock=0.0, armtrail=NH_TRAIL) if s["side"] == "newhigh" else {}
             x = nh.sim(a, i, st_, tp=tp_, **kw)
             entry = a["o"][i + 1]
@@ -1572,6 +1573,7 @@ def my_holdings(hold: list[dict], manual: list[dict] | None = None, g: dict | No
         ret = float(r.get("ret") or 0)
         now = e * (1 + ret / 100) if r["side"] != "short" else e * (1 - ret / 100)
         stop, tp = {"newhigh": (NH_STOP, NH_TP), "ipo": (IPO_STOP, IPO_TP), "ir": (IR_STOP, None)}.get(r["side"], (None, None))
+        stop, tp = r.get("stop_rule", stop), r.get("tp_rule", tp)
         items.append({"id": f'{r["date"]}|{r["side"]}|{r["code"]}', "side": r["side"], "label": SIDE.get(r["side"], r["side"]),
                       "code": r["code"], "name": r.get("name", ""), "shares": int(r.get("shares") or 0), "entry": round(e, 1),
                       "now": round(now, 1), "entry_date": r.get("entry_date") or "", "stop": stop, "tp": tp,
